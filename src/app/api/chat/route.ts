@@ -1095,8 +1095,13 @@ export async function POST(req: NextRequest) {
 
     if (result) return result;
 
+    const isLocal = backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1');
+    const errorMessage = isLocal
+      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.`
+      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.`;
+
     return NextResponse.json({
-      reply: `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\n${dataContext ? `**Dữ liệu thống kê từ hệ thống:**\n${dataContext}` : 'Vui lòng kiểm tra API key Gemini hoặc khởi động Ollama.'}`
+      reply: errorMessage
     });
 
   } catch (err) {
