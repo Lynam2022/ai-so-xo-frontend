@@ -5,7 +5,8 @@ export const runtime = 'edge';
 
 export async function POST(req: NextRequest) {
   try {
-    const backendUrl = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+    const customBackendUrl = req.headers.get('X-Backend-Url');
+    const backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
     const formData = await req.formData();
 
     const response = await fetch(`${backendUrl}/train`, {

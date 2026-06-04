@@ -7,9 +7,11 @@ const BACKEND_URL = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
 
 export async function POST(req: NextRequest) {
   try {
+    const customBackendUrl = req.headers.get('X-Backend-Url');
+    const backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
     const body = await req.json();
 
-    const res = await fetch(`${BACKEND_URL}/generate-lyrics`, {
+    const res = await fetch(`${backendUrl}/generate-lyrics`, {
       method: 'POST',
       headers: { 
         'Content-Type': 'application/json',

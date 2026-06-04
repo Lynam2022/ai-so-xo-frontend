@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Sidebar from '@/components/Sidebar';
 import ChatArea from '@/components/ChatArea';
 import UploadModal from '@/components/UploadModal';
+import AdminSettingsModal from '@/components/AdminSettingsModal';
 import AuthModal from '@/components/AuthModal';
 import { ChatSession, Message } from '@/types/chat';
 import { User } from '@/types/auth';
@@ -13,6 +14,7 @@ export default function Home() {
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isAdminSettingsOpen, setIsAdminSettingsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [typingMode, setTypingMode] = useState<'lyrics' | 'lottery' | 'general'>('general');
@@ -178,9 +180,13 @@ export default function Home() {
 
     // Gọi AI API (hỗ trợ Streaming)
     try {
+      const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(savedUrl ? { 'X-Backend-Url': savedUrl } : {})
+        },
         body: JSON.stringify({ messages: currentMessages, isPredictionQuery }),
       });
 
@@ -282,9 +288,19 @@ export default function Home() {
     handleSendMessage("Đang tự động cập nhật dữ liệu kết quả xổ số mới nhất từ hệ thống...");
     
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
-      const res = await fetch(`${backendUrl}/auto-update`, {
+      const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
+      const activeUrl = savedUrl || process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+
+      const res = await fetch('/api/proxy', {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Backend-Url': activeUrl
+        },
+        body: JSON.stringify({
+          path: '/auto-update',
+          method: 'POST'
+        })
       });
       
       const data = await res.json();
@@ -312,9 +328,9 @@ export default function Home() {
           }
         }
         
-        handleSendMessage(`✅ **Hoàn tất:** ${data.message}${detailsStr}`);
+        handleSendMessage(`✅ **Hoàn tất:** ${data.message || data.status || 'Thành công'}${detailsStr}`);
       } else {
-        handleSendMessage(`❌ **Lỗi cập nhật:** ${data.detail || 'Không xác định'}`);
+        handleSendMessage(`❌ **Lỗi cập nhật:** ${data.error || data.detail || 'Không xác định'}`);
       }
     } catch (e) {
       handleSendMessage(`❌ **Lỗi kết nối:** Không thể gọi tới backend để tự động cập nhật.`);
@@ -336,6 +352,7 @@ export default function Home() {
         onDeleteChat={handleDeleteChat}
         onOpenUpload={() => setIsUploadOpen(true)}
         onAutoUpdate={handleAutoUpdate}
+        onOpenAdminSettings={() => setIsAdminSettingsOpen(true)}
         onLogout={() => setCurrentUser(null)}
       />
       <ChatArea 
@@ -349,6 +366,10 @@ export default function Home() {
         isOpen={isUploadOpen}
         onClose={() => setIsUploadOpen(false)}
         onUploadSuccess={handleUploadSuccess}
+      />
+      <AdminSettingsModal 
+        isOpen={isAdminSettingsOpen}
+        onClose={() => setIsAdminSettingsOpen(false)}
       />
     </div>
   );

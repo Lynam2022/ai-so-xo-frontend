@@ -186,7 +186,8 @@ function parseLyricsRequest(message: string) {
 export async function POST(req: NextRequest) {
   try {
     const { messages, game_type, intent: bodyIntent } = await req.json();
-    const backendUrl = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+    const headerBackendUrl = req.headers.get('X-Backend-Url');
+    const backendUrl = headerBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
     const lastMsg = messages[messages.length - 1]?.content || '';
 
     // ——— PHÁT HIỆN YÊU CẦU VIẾT/SỬA LYRICS ———
@@ -997,15 +998,15 @@ export async function POST(req: NextRequest) {
         ];
 
         const ollamaHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (process.env.OLLAMA_API_KEY) {
-          ollamaHeaders['Authorization'] = `Bearer ${process.env.OLLAMA_API_KEY}`;
+        if (activeOllamaApiKey) {
+          ollamaHeaders['Authorization'] = `Bearer ${activeOllamaApiKey}`;
         }
-        const res = await fetch(OLLAMA_URL, {
+        const res = await fetch(activeOllamaUrl, {
 
           method: 'POST',
           headers: ollamaHeaders,
           body: JSON.stringify({
-            model: OLLAMA_CHAT_MODEL,
+            model: activeOllamaModel,
             messages: ollamaMessages,
             stream: true,
             keep_alive: '5m',
@@ -1055,9 +1056,11 @@ export async function POST(req: NextRequest) {
 
     // 4. LẤY CẤU HÌNH LLM PROVIDER (cached 60s)
     let llmProvider = 'gemini';
-    const settingsCacheKey = 'admin-settings';
-    const cachedSettings = _getCached<{ llm_provider?: string }>(settingsCacheKey);
+    let activeSettings: any = {};
+    const settingsCacheKey = `admin-settings-${backendUrl}`;
+    const cachedSettings = _getCached<any>(settingsCacheKey);
     if (cachedSettings) {
+      activeSettings = cachedSettings;
       if (['ollama'].includes(cachedSettings.llm_provider || '')) {
         llmProvider = cachedSettings.llm_provider!;
       }
@@ -1066,6 +1069,7 @@ export async function POST(req: NextRequest) {
         const settingsRes = await fetch(`${backendUrl}/admin/settings`, { signal: AbortSignal.timeout(3000) });
         if (settingsRes.ok) {
           const settings = await settingsRes.json();
+          activeSettings = settings;
           _setCache(settingsCacheKey, settings);
           if (['ollama'].includes(settings.llm_provider)) {
             llmProvider = settings.llm_provider;
@@ -1073,6 +1077,10 @@ export async function POST(req: NextRequest) {
         }
       } catch {}
     }
+
+    const activeOllamaUrl = activeSettings.ollama_url || OLLAMA_URL;
+    const activeOllamaModel = activeSettings.ollama_chat_model || OLLAMA_CHAT_MODEL;
+    const activeOllamaApiKey = activeSettings.ollama_api_key || process.env.OLLAMA_API_KEY;
 
     // 5. ROUTING THEO PROVIDER
     let result: Response | null = null;

@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Music2, Target, MessageSquare, Plus, RefreshCw, Upload,
   LogOut, Trash2, Layers, ChevronRight, Sparkles, Clock,
-  BarChart2, Brain, Cpu
+  BarChart2, Brain, Cpu, Settings
 } from 'lucide-react';
 import styles from './Sidebar.module.css';
 import { ChatSession } from '../types/chat';
@@ -18,6 +18,7 @@ interface SidebarProps {
   onDeleteChat?: (id: string) => void;
   onOpenUpload: () => void;
   onAutoUpdate: () => void;
+  onOpenAdminSettings: () => void;
   onLogout: () => void;
 }
 
@@ -62,35 +63,9 @@ function getChatIcon(title: string) {
 
 export default function Sidebar({
   chats, activeChatId, currentUser,
-  onSelectChat, onNewChat, onDeleteChat, onOpenUpload, onAutoUpdate, onLogout
+  onSelectChat, onNewChat, onDeleteChat, onOpenUpload, onAutoUpdate, onOpenAdminSettings, onLogout
 }: SidebarProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [llmProvider, setLlmProvider] = useState<string>('gemini');
-  const [loadingProvider, setLoadingProvider] = useState(false);
-
-  useEffect(() => {
-    fetch(`${BACKEND_URL}/admin/settings`, { signal: AbortSignal.timeout(3000) })
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(s => { if (s.llm_provider) setLlmProvider(s.llm_provider); })
-      .catch(() => {});
-  }, []);
-
-  const cycleProvider = async () => {
-    const next = llmProvider === 'gemini' ? 'ollama' : 'gemini';
-    setLoadingProvider(true);
-    try {
-      const res = await fetch(`${BACKEND_URL}/admin/settings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ llm_provider: next }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLlmProvider(data.llm_provider);
-      }
-    } catch {}
-    setLoadingProvider(false);
-  };
 
   const validChats = chats.filter(c => c.messages.length > 0);
   const groups = groupChatsByDate(validChats);
@@ -165,9 +140,9 @@ export default function Sidebar({
       <div className={styles.bottomArea}>
         {currentUser?.role === 'admin' && (
           <div className={styles.adminActions}>
-            <button className={`${styles.actionBtn} ${styles.aiToggleBtn}`} onClick={cycleProvider} title="Chuyển đổi Gemini ↔ Ollama">
-              <Cpu size={14} strokeWidth={2} />
-              {loadingProvider ? '...' : llmProvider === 'ollama' ? 'Ollama' : 'Gemini 2.5'}
+            <button className={`${styles.actionBtn} ${styles.aiToggleBtn}`} onClick={onOpenAdminSettings} title="Cấu hình hệ thống (Local/Online, Ollama, R2 Sync)">
+              <Settings size={14} strokeWidth={2} />
+              Cấu hình hệ thống
             </button>
             <button className={`${styles.actionBtn} ${styles.autoUpdateBtn}`} onClick={onAutoUpdate}>
               <RefreshCw size={14} strokeWidth={2} />
