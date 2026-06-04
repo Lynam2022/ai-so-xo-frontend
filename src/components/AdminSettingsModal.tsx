@@ -83,7 +83,7 @@ export default function AdminSettingsModal({ isOpen, onClose, onSettingsSaved }:
   }, [isOpen, activeBackendUrl]);
 
   const callProxy = async (path: string, method: string = 'GET', body?: any, timeoutMs: number = 10000) => {
-    const res = await fetch('/api/proxy', {
+    const res = await fetch('/api/connector', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

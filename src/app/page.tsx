@@ -291,7 +291,7 @@ export default function Home() {
       const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
       const activeUrl = savedUrl || process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
 
-      const res = await fetch('/api/proxy', {
+      const res = await fetch('/api/connector', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     return NextResponse.json(data);
   } catch (err: any) {
-    console.error('Proxy endpoint error:', err);
+    console.error('Connector endpoint error:', err);
     return NextResponse.json(
       { error: `Không thể kết nối Python Backend: ${err.message || 'Lỗi kết nối'}` },
       { status: 502 }
