@@ -1088,10 +1088,15 @@ export async function POST(req: NextRequest) {
 
     const systemPrompt = rules.join('\n') + `\n\n${dataContext ? '\n--- DỮ LIỆU TỪ HỆ THỐNG (SỬ DỤNG CHÍNH XÁC, TUYỆT ĐỐI KHÔNG THÊM BỚT) ---\n' + dataContext + '\n---' : '\n[Lưu ý: Backend chưa có dữ liệu. Hãy nói thật với người dùng rằng em chưa có dữ liệu cho câu hỏi này. KHÔNG tự bịa số.]'}`;
 
+    let lastGeminiError = "";
+
     // === HÀM GỌI GEMINI ===
     async function tryGemini(): Promise<Response | null> {
       const geminiApiKey = process.env.GEMINI_API_KEY;
-      if (!geminiApiKey) return null;
+      if (!geminiApiKey) {
+        lastGeminiError = "Không tìm thấy biến môi trường GEMINI_API_KEY (chưa được cấu hình hoặc chưa deploy thành công).";
+        return null;
+      }
       try {
         const genAI = new GoogleGenerativeAI(geminiApiKey);
         const model = genAI.getGenerativeModel({
@@ -1127,8 +1132,9 @@ export async function POST(req: NextRequest) {
         }), {
           headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Transfer-Encoding': 'chunked' }
         });
-      } catch (err) {
+      } catch (err: any) {
         console.error("Lỗi Gemini API:", err);
+        lastGeminiError = err.message || String(err);
         return null;
       }
     }
@@ -1244,9 +1250,10 @@ export async function POST(req: NextRequest) {
 
     const isLocal = backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1');
     const systemDataSection = dataContext ? `\n\n---\n${formatDataContextToMarkdown(dataContext)}` : "";
+    const debugInfo = lastGeminiError ? `\n\n⚠️ *Chi tiết lỗi hệ thống:* \`${lastGeminiError}\`` : "\n\n⚠️ *Chi tiết lỗi hệ thống:* `Không tìm thấy biến môi trường GEMINI_API_KEY`";
     const errorMessage = isLocal
-      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.${systemDataSection}`
-      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.${systemDataSection}`;
+      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.\${debugInfo}\${systemDataSection}`
+      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.\${debugInfo}\${systemDataSection}`;
 
     return NextResponse.json({
       reply: errorMessage
