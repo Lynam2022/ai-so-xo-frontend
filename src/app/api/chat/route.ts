@@ -183,6 +183,153 @@ function parseLyricsRequest(message: string) {
   return { genre, tone, prompt: message };
 }
 
+function formatDataContextToMarkdown(raw: string): string {
+  if (!raw) return "";
+  const sections: { title: string; content: string[] }[] = [];
+  const lines = raw.split('\n');
+  let currentSection: { title: string; content: string[] } | null = null;
+  
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      const title = trimmed.substring(1, trimmed.length - 1);
+      currentSection = { title, content: [] };
+      sections.push(currentSection);
+    } else {
+      if (currentSection) {
+        currentSection.content.push(line);
+      } else {
+        currentSection = { title: "Thông tin chung", content: [line] };
+        sections.push(currentSection);
+      }
+    }
+  }
+
+  let markdown = "";
+  for (const sec of sections) {
+    const title = sec.title.toUpperCase();
+    const body = sec.content;
+    
+    if (title.startsWith("KẾT QUẢ")) {
+      markdown += `\n### 📊 ${sec.title}\n\n`;
+      markdown += `| Chỉ số | Chi tiết |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim().replace(/^-\s*/, '');
+        const colonIndex = itemTrimmed.indexOf(':');
+        if (colonIndex !== -1) {
+          const key = itemTrimmed.substring(0, colonIndex).trim();
+          const val = itemTrimmed.substring(colonIndex + 1).trim();
+          const formattedVal = (key.includes("Bộ số") || key.includes("Kết quả") || key.includes("Giải") || key.includes("Bộ số chính") || key.includes("Số đặc biệt")) ? `\`${val}\`` : val;
+          markdown += `| **${key}** | ${formattedVal} |\n`;
+        } else {
+          markdown += `| **Thông tin** | ${itemTrimmed} |\n`;
+        }
+      }
+    } else if (title === "THỐNG KÊ") {
+      markdown += `\n### 📈 Thống kê tần suất\n\n`;
+      markdown += `| Chỉ số | Chi tiết |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim();
+        if (itemTrimmed.includes('|')) {
+          const parts = itemTrimmed.split('|');
+          for (const p of parts) {
+            const colonIndex = p.indexOf(':');
+            if (colonIndex !== -1) {
+              const key = p.substring(0, colonIndex).trim();
+              const val = p.substring(colonIndex + 1).trim();
+              const formattedVal = (key === "Gần nhất" || key === "Kỳ") ? `\`${val}\`` : val;
+              markdown += `| **${key}** | ${formattedVal} |\n`;
+            }
+          }
+        } else {
+          const colonIndex = itemTrimmed.indexOf(':');
+          if (colonIndex !== -1) {
+            const key = itemTrimmed.substring(0, colonIndex).trim();
+            const val = itemTrimmed.substring(colonIndex + 1).trim();
+            const formattedVal = (key.includes("Nóng") || key.includes("Lạnh") || key.includes("Gan")) ? `\`${val}\`` : val;
+            markdown += `| **${key}** | ${formattedVal} |\n`;
+          } else {
+            markdown += `| **Thông tin** | ${itemTrimmed} |\n`;
+          }
+        }
+      }
+    } else if (title === "LỊCH QUAY") {
+      markdown += `\n### 📅 Chi tiết lịch quay game\n\n`;
+      markdown += `| Mục | Chi tiết |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim();
+        const colonIndex = itemTrimmed.indexOf(':');
+        if (colonIndex !== -1) {
+          const key = itemTrimmed.substring(0, colonIndex).trim();
+          let val = itemTrimmed.substring(colonIndex + 1).trim();
+          if (key === "Kỳ quay tới") {
+            val = `**${val}**`;
+          }
+          markdown += `| **${key}** | ${val} |\n`;
+        } else {
+          markdown += `| **Lưu ý** | ${itemTrimmed} |\n`;
+        }
+      }
+    } else if (title === "LỊCH QUAY TẤT CẢ GAME") {
+      markdown += `\n### ⏰ Lịch quay tất cả loại hình xổ số\n\n`;
+      markdown += `| Loại game | Lịch quay và Khung giờ |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim().replace(/^-\s*/, '');
+        const colonIndex = itemTrimmed.indexOf(':');
+        if (colonIndex !== -1) {
+          const key = itemTrimmed.substring(0, colonIndex).trim();
+          const val = itemTrimmed.substring(colonIndex + 1).trim();
+          markdown += `| **${key}** | ${val} |\n`;
+        } else {
+          markdown += `| **Lưu ý** | ${itemTrimmed} |\n`;
+        }
+      }
+    } else if (title === "KẾT QUẢ DỰ ĐOÁN TỪ HỆ THỐNG — TRÌNH BÀY NGUYÊN VĂN") {
+      markdown += `\n### 🎯 Kết quả dự đoán hệ thống\n\n`;
+      markdown += body.join('\n') + `\n\n`;
+    } else if (title === "KỲ QUAY MỚI NHẤT") {
+      markdown += `\n### 📍 Kỳ quay mới nhất\n\n`;
+      markdown += `| Kỳ | Ngày |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim();
+        if (itemTrimmed.includes('|')) {
+          const parts = itemTrimmed.split('|');
+          let ky = "";
+          let ngay = "";
+          for (const p of parts) {
+            const colonIndex = p.indexOf(':');
+            if (colonIndex !== -1) {
+              const key = p.substring(0, colonIndex).trim();
+              const val = p.substring(colonIndex + 1).trim();
+              if (key === "Kỳ") ky = val;
+              if (key === "Ngày") ngay = val;
+            }
+          }
+          markdown += `| **${ky}** | ${ngay} |\n`;
+        } else {
+          markdown += `| **Thông tin** | ${itemTrimmed} |\n`;
+        }
+      }
+    } else {
+      markdown += `\n### 🔍 ${sec.title}\n\n`;
+      markdown += `| Chỉ số / Thông tin | Giá trị |\n| :--- | :--- |\n`;
+      for (const b of body) {
+        const itemTrimmed = b.trim().replace(/^-\s*/, '');
+        const colonIndex = itemTrimmed.indexOf(':');
+        if (colonIndex !== -1) {
+          const key = itemTrimmed.substring(0, colonIndex).trim();
+          const val = itemTrimmed.substring(colonIndex + 1).trim();
+          markdown += `| **${key}** | ${val} |\n`;
+        } else {
+          markdown += `| **Thông tin** | ${itemTrimmed} |\n`;
+        }
+      }
+    }
+  }
+  return markdown;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { messages, game_type, intent: bodyIntent } = await req.json();
@@ -1096,9 +1243,10 @@ export async function POST(req: NextRequest) {
     if (result) return result;
 
     const isLocal = backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1');
+    const systemDataSection = dataContext ? `\n\n---\n${formatDataContextToMarkdown(dataContext)}` : "";
     const errorMessage = isLocal
-      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.`
-      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.`;
+      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.${systemDataSection}`
+      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.${systemDataSection}`;
 
     return NextResponse.json({
       reply: errorMessage
