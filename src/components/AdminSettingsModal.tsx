@@ -63,13 +63,13 @@ export default function AdminSettingsModal({ isOpen, onClose, onSettingsSaved }:
       savedUrl === 'http://localhost:8098'
     ) {
       setBackendMode('local');
-    } else if (savedUrl === 'https://hoai313-ai-so-xo.hf.space') {
+    } else if (!savedUrl || savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
+      // Mặc định dùng HF Space khi chưa có cấu hình hoặc đã lưu URL HF Space
       setBackendMode('online');
-    } else if (savedUrl) {
+      localStorage.setItem('lottery_backend_url', 'https://hoai313-ai-so-xo.hf.space');
+    } else {
       setBackendMode('custom');
       setCustomBackendUrl(savedUrl);
-    } else {
-      setBackendMode('local');
     }
 
     checkBackendConnection();

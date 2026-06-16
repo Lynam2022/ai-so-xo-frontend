@@ -180,19 +180,18 @@ export default function Home() {
 
     // Gọi AI API (hỗ trợ Streaming)
     try {
-      let savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
-      if (savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
-        savedUrl = 'http://127.0.0.1:8098';
-        localStorage.setItem('lottery_backend_url', savedUrl);
-      }
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...(savedUrl ? { 'X-Backend-Url': savedUrl } : {})
-        },
-        body: JSON.stringify({ messages: currentMessages, isPredictionQuery }),
-      });
+    // Lấy URL backend từ localStorage (nếu admin đã cấu hình tại chỗ)
+    // Nếu chưa có, dùng URL HF Space mặc định — đảm bảo luôn kết nối được dù không cấu hình biến môi trường Cloudflare
+    const DEFAULT_BACKEND = 'https://hoai313-ai-so-xo.hf.space';
+    const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || DEFAULT_BACKEND : DEFAULT_BACKEND;
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'X-Backend-Url': savedUrl
+      },
+      body: JSON.stringify({ messages: currentMessages, isPredictionQuery }),
+    });
 
       if (!res.ok) {
         throw new Error('API Error');
