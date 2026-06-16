@@ -60,13 +60,14 @@ export default function AdminSettingsModal({ isOpen, onClose, onSettingsSaved }:
     const savedUrl = localStorage.getItem('lottery_backend_url') || '';
     if (
       savedUrl === 'http://127.0.0.1:8098' ||
-      savedUrl === 'http://localhost:8098'
+      savedUrl === 'http://localhost:8098' ||
+      !savedUrl
     ) {
+      // Mặc định: dùng backend nội bộ (http://127.0.0.1:8098)
+      // Đúng cho cả local dev và HF Space container (Next.js gọi FastAPI nội bộ)
       setBackendMode('local');
-    } else if (!savedUrl || savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
-      // Mặc định dùng HF Space khi chưa có cấu hình hoặc đã lưu URL HF Space
+    } else if (savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
       setBackendMode('online');
-      localStorage.setItem('lottery_backend_url', 'https://hoai313-ai-so-xo.hf.space');
     } else {
       setBackendMode('custom');
       setCustomBackendUrl(savedUrl);

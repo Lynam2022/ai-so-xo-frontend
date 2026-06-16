@@ -180,9 +180,10 @@ export default function Home() {
 
     // Gọi AI API (hỗ trợ Streaming)
     try {
-    // Lấy URL backend từ localStorage (nếu admin đã cấu hình tại chỗ)
-    // Nếu chưa có, dùng URL HF Space mặc định — đảm bảo luôn kết nối được dù không cấu hình biến môi trường Cloudflare
-    const DEFAULT_BACKEND = 'https://hoai313-ai-so-xo.hf.space';
+    // Lấy URL backend từ localStorage (nếu admin đã cấu hình) hoặc từ env var
+    // NEXT_PUBLIC_PYTHON_BACKEND_URL được set trong .env.local (local dev)
+    // và trong Dockerfile ENV (HF Space container = http://127.0.0.1:8098)
+    const DEFAULT_BACKEND = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
     const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || DEFAULT_BACKEND : DEFAULT_BACKEND;
     const res = await fetch('/api/chat', {
       method: 'POST',
