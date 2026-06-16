@@ -5,7 +5,7 @@ export const runtime = 'edge';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 interface ParsedIntent {
-  type: 'predict' | 'results' | 'stats' | 'deep_query' | 'filter' | 'update' | 'none';
+  type: 'predict' | 'results' | 'stats' | 'deep_query' | 'filter' | 'update' | 'lottery_status' | 'next_draw' | 'lottery_predict' | 'none';
   gameType: string;
   padLen: number;
   number: string | null;
@@ -50,32 +50,43 @@ function detectIntent(msg: string, historyMsgs: any[]): ParsedIntent {
     defaultIntent.type = 'update';
   }
 
+  // Lottery schedule / today / next draw intents
+  const isLotteryStatusIntent = /hôm nay.*quay|hom nay.*quay|xổ số.*hôm nay|xo so.*hom nay|lottery.*today|schedule|lịch.*quay|lich.*quay|ngày nào.*quay|ngay nao.*quay|có game nào|co game nao|game.*nào.*hôm nay|bao nhiêu.*kỳ|bao nhieu.*ky|kỳ.*nào.*quay|ky nao.*quay/i.test(lower);
+  const isNextDrawIntent = /kỳ tiếp theo|ky tiep theo|kế tiếp|ke tiep|tiếp theo|tiep theo|sắp quay|sap quay|bao giờ.*quay|bao gio.*quay|giờ.*quay|gio.*quay|khi nào.*quay|khi nao.*quay|còn bao lâu|con bao lau|next draw|kỳ sau|ky sau|kỳ mới|ky moi/i.test(lower);
+  const isLotteryPredictIntent = /dự đoán.*kỳ|du doan.*ky|predict.*next|dự đoán.*tiếp|du doan.*tiep|gợi ý.*kỳ|goi y.*ky|số.*nên.*chọn|so.*nen.*chon|nên chơi|nen choi|chơi gì|choi gi|đánh gì|danh gi|set lô|set lo|lô.*nên|lo.*nen/i.test(lower);
+
   const isStatsIntent = /thống kê|thong ke|số nóng|so nong|số lạnh|so lanh|tần suất|tan suat|chu kỳ|chu ky|bao lâu|gan.*kỳ|ra nhiều|ra it|chưa ra|tần số|phân phối|distribution|frequency/i.test(lower);
   const isResultIntent = /kết quả|ket qua|kqxs|mới nhất|moi nhat|hôm nay|hom qua|giải.*đặc biệt|giải.*nhất|giải.*nhì|giải.*ba|trúng thưởng|kỳ quay|quay thưởng|về nhiều|về ít/i.test(lower);
   const isDeepIntent = /tra\s*cứu|tra\s*cuu|tìm\s*số|phân\s*tích\s*số|kiểm\s*tra|vòng\s*đời|gan\s*bao\s*lâu|xuất\s*hiện.*bao\s*nhiêu|hộ\s*tống|escort|deep\s*query|số.*ra.*nhiều.*không/i.test(lower);
   const isFilterIntent = /kép|kep|chia.*3|tổng.*chẵn|tong.*chan|bóng|âm.*dương|ngũ.*hành|vị.*trí|giải.*[123]|cầu.*vị\s*trí|structure|lọc.*cầu|loc.*cau/i.test(lower);
 
-  // === DETECT GAME TYPE ===
-  const detectGame = (): string => {
-    if (/bingo18|bingo/i.test(lower)) return 'bingo18';
-    if (/lotto|5\/35|535/i.test(lower)) return 'lotto535';
-    if (/mega|6\/45|645/i.test(lower)) return 'mega645';
-    if (/power|6\/55|655/i.test(lower)) return 'power655';
-    if (/keno/i.test(lower)) return 'keno';
-    if (/pro/i.test(lower)) return 'max3dpro';
-    if (/max\s*3d/i.test(lower)) return 'max3d';
-    for (let i = historyMsgs.length - 1; i >= 0; i--) {
-      const c = historyMsgs[i].content.toLowerCase();
-      if (/bingo18|bingo/i.test(c)) return 'bingo18';
-      if (/lotto|5\/35|535/i.test(c)) return 'lotto535';
-      if (/mega|6\/45|645/i.test(c)) return 'mega645';
-      if (/power|6\/55|655/i.test(c)) return 'power655';
-      if (/keno/i.test(c)) return 'keno';
-      if (/pro/i.test(c)) return 'max3dpro';
-      if (/max\s*3d/i.test(c)) return 'max3d';
-    }
-    return 'max3d';
-  };
+    // === DETECT GAME TYPE ===
+    const detectGame = (): string => {
+      if (/bingo18|bingo/i.test(lower)) return 'bingo18';
+      if (/lotto|5\/35|535|loto/i.test(lower)) return 'lotto535';
+      if (/mega|6\/45|645/i.test(lower)) return 'mega645';
+      if (/power|6\/55|655/i.test(lower)) return 'power655';
+      if (/keno/i.test(lower)) return 'keno';
+      if (/max.*3d.*pro|pro.*3d|max3dpro|max\s*3d\s*pro/i.test(lower)) return 'max3dpro';
+      if (/max\s*3d|max3d|3d/i.test(lower)) return 'max3d';
+      // Fallback: numbers suggest game type
+      if (/\b(?:bingo|b18)\b/i.test(lower)) return 'bingo18';
+      if (/\b(?:lotto|loto|535)\b/i.test(lower)) return 'lotto535';
+      if (/\b(?:mega|645|45)\b/i.test(lower)) return 'mega645';
+      if (/\b(?:power|655|55)\b/i.test(lower)) return 'power655';
+      if (/\bkeno\b/i.test(lower)) return 'keno';
+      for (let i = historyMsgs.length - 1; i >= 0; i--) {
+        const c = historyMsgs[i].content.toLowerCase();
+        if (/bingo18|bingo/i.test(c)) return 'bingo18';
+        if (/lotto|5\/35|535|loto/i.test(c)) return 'lotto535';
+        if (/mega|6\/45|645/i.test(c)) return 'mega645';
+        if (/power|6\/55|655/i.test(c)) return 'power655';
+        if (/keno/i.test(c)) return 'keno';
+        if (/pro/i.test(c)) return 'max3dpro';
+        if (/max\s*3d|max3d|3d/i.test(c)) return 'max3d';
+      }
+      return 'max3d';
+    };
 
   const gameType = detectGame();
   const padLen = gameType === 'bingo18' ? 1 : (gameType === 'lotto535' || gameType === 'mega645' || gameType === 'power655' || gameType === 'keno') ? 2 : 3;
@@ -100,7 +111,21 @@ function detectIntent(msg: string, historyMsgs: any[]): ParsedIntent {
   if (/kết quả.*(hôm nay|hom nay|hôm qua|hom qua|mới nhất|moi nhat)/i.test(lower)) {
     return { ...defaultIntent, type: 'results', gameType, padLen };
   }
-  const isPredictIntent = /dự đoán|predict|du doan|số nào|con số|kỳ tới|tiếp theo|xổ số|may mắn|hom nay|đồng thuận/i.test(lower);
+  // "kết quả lotto 5/35" hoặc "kết quả bingo" → results
+  if (/kết quả.*(lotto|mega|power|bingo|keno|max.*3d|5\/35|35|45|55)/i.test(lower)) {
+    return { ...defaultIntent, type: 'results', gameType, padLen };
+  }
+  // Lottery schedule / today / next draw — ưu tiên cao
+  if (isLotteryStatusIntent) {
+    return { ...defaultIntent, type: 'lottery_status', gameType, padLen };
+  }
+  if (isNextDrawIntent) {
+    return { ...defaultIntent, type: 'next_draw', gameType, padLen };
+  }
+  if (isLotteryPredictIntent) {
+    return { ...defaultIntent, type: 'lottery_predict', gameType, padLen };
+  }
+  const isPredictIntent = /dự đoán|predict|du doan|số nào|con số|kỳ tới|kỷ tới|kỳ sau|kỷ sau|tiếp theo|xổ số|may mắn|hom nay|đồng thuận|soi cầu|soi cau|so cầu|bắt số|số đẹp|số may mắn|tư vấn|chốt số|số hôm nay|phân tích.*kỳ|con số.*hôm nay|dự đoán.*số|so cau|bat so|so dep|tu van|chot so/i.test(lower);
   if (isDeepIntent && extractedNumbers?.length === 1) {
     return { ...defaultIntent, type: 'deep_query', gameType, padLen, number: extractedNumbers[0] };
   }
@@ -155,7 +180,29 @@ const LYRICS_KEYWORDS = [
   'bản nhạc', 'ban nhac',
   'viết bài', 'viet bai',
   'ballad', 'folk-pop', 'vinahouse', 'bolero', 'cổ trang', 'co trang',
-  'verse', 'chorus', 'bridge', 'ca từ', 'ca tu', 'lời nhạc', 'loi nhac'
+  'verse', 'chorus', 'bridge', 'ca từ', 'ca tu', 'lời nhạc', 'loi nhac',
+  'r&b', 'rnb', 'trap', 'rap', 'hip hop', 'jazz', 'blues', 'rock',
+  'trịnh', 'acoustic', 'dân ca', 'edm', 'dubstep', 'electronic',
+  'cách mạng', 'cổ phong', 'bán cổ',
+  // Love song keywords
+  'tình yêu', 'tinh yeu', 'tình đơn phương', 'tinh don phuong',
+  'chia tay', 'tan vỡ', 'tan vo', 'đơn phương', 'don phuong',
+  'hạnh phúc', 'hanh phuc', 'mãnh liệt', 'manh liet',
+  'tự sự', 'tu su', 'ẩn dụ', 'an du', 'hy vọng', 'hy vong',
+  'nhớ nhung', 'nho nhung', 'kỷ niệm', 'ky niem',
+  'yêu nhau', 'yeu nhau', 'tình đôi', 'tinh doi',
+  'ngọt ngào', 'ngot ngao', 'romantic', 'love',
+  // Gen Z / Youth music keywords
+  'nhạc trẻ', 'nhac tre', 'gen z', 'genz', 'thanh xuân', 'thanh xuan',
+  'tuổi trẻ', 'tuoi tre', 'trẻ trung', 'tre trung', 'v-pop', 'vpop',
+  'pop việt', 'pop viet', 'nhí nhảnh', 'nhi nhanh', 'tinh nghịch', 'tinh nghich',
+  'dễ thương', 'de thuong', 'vui tươi', 'vui toi', 'cuộc sống', 'cuoc song',
+  'đời thường', 'doi thuong', 'hàng ngày', 'hang ngay', 'bạn bè', 'ban be',
+  'tình bạn', 'tinh ban', 'ước mơ', 'uoc mo', 'freedom', 'youth', 'teen',
+  // Continue lyrics keywords
+  'tiếp tục', 'tiep tuc', 'viết tiếp', 'viet tiep', 'continue',
+  // Complete lyrics keywords
+  'ghép ý', 'ghep y', 'hoàn chỉnh', 'hoan chinh', 'viết từ câu', 'viet tu cau',
 ];
 
 function detectLyricsIntent(message: string): boolean {
@@ -163,24 +210,89 @@ function detectLyricsIntent(message: string): boolean {
   return LYRICS_KEYWORDS.some(kw => lower.includes(kw));
 }
 
+function detectContinueIntent(message: string): boolean {
+  const lower = message.toLowerCase();
+  return ['tiếp tục', 'tiep tuc', 'viết tiếp', 'viet tiep', 'continue'].some(k => lower.includes(k));
+}
+function detectCompleteIntent(message: string): boolean {
+  const lower = message.toLowerCase();
+  return ['ghép ý', 'ghep y', 'hoàn chỉnh', 'hoan chinh', 'viết từ câu', 'viet tu cau'].some(k => lower.includes(k));
+}
+
+function detectSunoPromptIntent(message: string): boolean {
+  const lower = message.toLowerCase();
+  const promptKeywords = [
+    'tạo prompt', 'tao prompt',
+    'suno prompt',
+    'tạo suno', 'tao suno',
+    'sinh prompt', 'sinh suno',
+    'lấy prompt', 'lay prompt',
+    'prompt suno',
+    'tạo music prompt', 'tao music prompt',
+  ];
+  return promptKeywords.some(kw => lower.includes(kw));
+}
+
+function extractEditSection(message: string): string {
+  const lower = message.toLowerCase();
+  if (/verse\s*1/i.test(lower)) return 'Verse 1';
+  if (/verse\s*2/i.test(lower)) return 'Verse 2';
+  if (/verse/i.test(lower)) return 'Verse';
+  if (/pre.?chorus|pre.?chorus/i.test(lower)) return 'Pre-Chorus';
+  if (/chorus/i.test(lower)) return 'Chorus';
+  if (/bridge/i.test(lower)) return 'Bridge';
+  if (/climax|đỉnh|cao trào/i.test(lower)) return 'Chorus Climax';
+  if (/outro/i.test(lower)) return 'Outro';
+  if (/intro/i.test(lower)) return 'Intro';
+  return '';
+}
+
 function parseLyricsRequest(message: string) {
   const lower = message.toLowerCase();
   let genre = 'Ballad';
   let tone = 'buồn';
+  let voice = ''; // Mặc định: nữ
 
-  if (lower.includes('folk') || lower.includes('miền tây') || lower.includes('mien tay') || lower.includes('bolero') || lower.includes('dân ca') || lower.includes('dan ca')) genre = 'Folk-Pop Miền Tây';
-  else if (lower.includes('vinahouse') || lower.includes('dance') || lower.includes('edm')) genre = 'Vinahouse';
-  else if (lower.includes('r&b') || lower.includes('rnb') || lower.includes('trap')) genre = 'R&B';
-  else if (lower.includes('rap') || lower.includes('hip hop')) genre = 'Rap';
-  else if (lower.includes('cổ trang') || lower.includes('co trang') || lower.includes('cổ phong') || lower.includes('co phong')) genre = 'Cổ trang';
-  else if (lower.includes('rock')) genre = 'Rock';
+  // Voice detection — giọng nam/nữ
+  if (lower.includes('giọng nữ') || lower.includes('giong nu') || lower.includes('nữ') || lower.includes('nu') || lower.includes('female')) voice = 'nữ';
+  else if (lower.includes('giọng nam') || lower.includes('giong nam') || lower.includes('nam') || lower.includes('male')) voice = 'nam';
 
-  if (lower.includes('vui') || lower.includes('sôi động') || lower.includes('soi dong') || lower.includes('hào hứng') || lower.includes('hao hung')) tone = 'vui';
-  else if (lower.includes('hoài niệm') || lower.includes('hoai niem') || lower.includes('nhớ') || lower.includes('nho')) tone = 'hoài niệm';
-  else if (lower.includes('hào hùng') || lower.includes('hao hung') || lower.includes('cách mạng') || lower.includes('cach mang')) tone = 'hào hùng';
-  else if (lower.includes('lãng mạn') || lower.includes('lang man')) tone = 'lãng mạn';
+  // Genre detection — tất cả thể loại nhạc Việt Nam
+  if (lower.includes('bolero')) genre = 'Bolero';
+  else if (lower.includes('dân ca') || lower.includes('dan ca') || lower.includes('quan họ') || lower.includes('quan ho') || lower.includes('chèo') || lower.includes('cheo')) genre = 'Dân Ca Việt Nam';
+  else if (lower.includes('folk') || lower.includes('miền tây') || lower.includes('mien tay') || lower.includes('sông nước') || lower.includes('song nuoc')) genre = 'Folk-Pop Miền Tây';
+  else if (lower.includes('vinahouse') || lower.includes('dance') || lower.includes('edm pop')) genre = 'Vinahouse';
+  else if (lower.includes('r&b') || lower.includes('rnb') || lower.includes('trap') || lower.includes('rhythm')) genre = 'R&B';
+  else if (lower.includes('rap') || lower.includes('hip hop') || lower.includes('hip-hop')) genre = 'Rap / Hip-Hop';
+  else if (lower.includes('cổ trang') || lower.includes('co trang') || lower.includes('cổ phong') || lower.includes('co phong') || lower.includes('bán cổ')) genre = 'Cổ trang';
+  else if (lower.includes('rock') || lower.includes('metal') || lower.includes('alternative')) genre = 'Rock';
+  else if (lower.includes('jazz') || lower.includes('blues') || lower.includes('soul')) genre = 'Jazz / Blues';
+  else if (lower.includes('trịnh') || lower.includes('trinh') || lower.includes('acoustic')) genre = 'Trịnh / Acoustic';
+  else if (lower.includes('cách mạng') || lower.includes('cach mang') || lower.includes('hào hùng') || lower.includes('hao hung') || lower.includes('yêu nước')) genre = 'Cách mạng';
+  else if (lower.includes('edm') || lower.includes('dubstep') || lower.includes('electronic') || lower.includes('electro')) genre = 'EDM / Dubstep';
+  else if (lower.includes('nhạc trẻ') || lower.includes('nhac tre') || lower.includes('gen z') || lower.includes('genz') || lower.includes('thanh xuân') || lower.includes('thanh xuan') || lower.includes('tuổi trẻ') || lower.includes('tuoi tre') || lower.includes('trẻ trung') || lower.includes('tre trung') || lower.includes('v-pop') || lower.includes('vpop') || lower.includes('pop việt') || lower.includes('pop viet') || lower.includes('pop')) genre = 'Nhạc Trẻ GenZ';
 
-  return { genre, tone, prompt: message };
+  // Tone detection — mở rộng (love song themes)
+  if (lower.includes('vui') || lower.includes('sôi động') || lower.includes('soi dong') || lower.includes('hào hứng') || lower.includes('hao hung') || lower.includes('tươi sáng') || lower.includes('tuoi sang')) tone = 'vui';
+  else if (lower.includes('hoài niệm') || lower.includes('hoai niem') || lower.includes('nhớ') || lower.includes('nho') || lower.includes('hoài cổ') || lower.includes('hoai co')) tone = 'hoài niệm';
+  else if (lower.includes('hào hùng') && !genre.includes('Cách mạng') || lower.includes('mạnh mẽ') || lower.includes('manh me')) tone = 'hào hùng';
+  else if (lower.includes('lãng mạn') || lower.includes('lang man') || lower.includes('tình yêu') || lower.includes('tinh yeu') || lower.includes('ngọt ngào') || lower.includes('ngot ngao')) tone = 'lãng mạn';
+  else if (lower.includes('sâu lắng') || lower.includes('sau lang') || lower.includes('sâu sắc') || lower.includes('sau sac') || lower.includes('suy tư') || lower.includes('suy tu')) tone = 'sâu lắng';
+  else if (lower.includes('da diết') || lower.includes('da diet') || lower.includes('đau') || lower.includes('dau') || lower.includes('khắc khoải') || lower.includes('khac khoai')) tone = 'da diết';
+  // Love song specific tones
+  else if (lower.includes('đơn phương') || lower.includes('don phuong') || lower.includes('yêu thầm') || lower.includes('yeu tham') || lower.includes('thầm yêu')) tone = 'đơn phương';
+  else if (lower.includes('tan vỡ') || lower.includes('tan vo') || lower.includes('chia tay') || lower.includes('chia tay') || lower.includes('đổ vỡ') || lower.includes('do vo')) tone = 'tan vỡ';
+  else if (lower.includes('hạnh phúc') || lower.includes('hanh phuc') || lower.includes('vui vẻ') || lower.includes('vui ve') || lower.includes('cuộc sống') || lower.includes('cuoc song')) tone = 'hạnh phúc';
+  else if (lower.includes('mãnh liệt') || lower.includes('manh liet') || lower.includes('cuồng nhiệt') || lower.includes('cuong nhiet') || lower.includes('đam mê') || lower.includes('dam me')) tone = 'mãnh liệt';
+  else if (lower.includes('tự sự') || lower.includes('tu su') || lower.includes('kể chuyện') || lower.includes('ke chuyen') || lower.includes('hồi tưởng') || lower.includes('hoi tuong')) tone = 'tự sự';
+  else if (lower.includes('ẩn dụ') || lower.includes('an du') || lower.includes('thiên nhiên') || lower.includes('thien nhien') || lower.includes('mưa') || lower.includes('mua') || lower.includes('gió') || lower.includes('gio') || lower.includes('hoa')) tone = 'ẩn dụ';
+  else if (lower.includes('hy vọng') || lower.includes('hy vong') || lower.includes('tương lai') || lower.includes('tuong lai') || lower.includes('mới') || lower.includes('moi')) tone = 'hy vọng';
+  else if (lower.includes('nhớ nhung') || lower.includes('nho nhung') || lower.includes('kỷ niệm') || lower.includes('ky niem') || lower.includes('xưa') || lower.includes('xua')) tone = 'nhớ nhung';
+  // Gen Z / Youth music tones
+  else if (lower.includes('gen z') || lower.includes('genz') || lower.includes('thanh xuân') || lower.includes('thanh xuan') || lower.includes('tuổi trẻ') || lower.includes('tuoi tre') || lower.includes('trẻ trung') || lower.includes('tre trung')) tone = 'gen z';
+  else if (lower.includes('vui tươi') || lower.includes('vui toi') || lower.includes('nhí nhảnh') || lower.includes('nhi nhanh') || lower.includes('tinh nghịch') || lower.includes('tinh nghich') || lower.includes('dễ thương') || lower.includes('de thuong')) tone = 'vui';
+
+  return { genre, tone, voice, prompt: message };
 }
 
 function formatDataContextToMarkdown(raw: string): string {
@@ -334,7 +446,13 @@ export async function POST(req: NextRequest) {
   try {
     const { messages, game_type, intent: bodyIntent } = await req.json();
     const headerBackendUrl = req.headers.get('X-Backend-Url');
-    const backendUrl = headerBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+    let backendUrl = headerBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
+    
+    // Fallback: nếu header chỉ đến HF Space hoặc URL cũ → dùng localhost
+    if (backendUrl.includes('hoai313') || backendUrl.includes('hf.space')) {
+      backendUrl = 'http://127.0.0.1:8098';
+    }
+    
     const lastMsg = messages[messages.length - 1]?.content || '';
 
     // ——— PHÁT HIỆN YÊU CẦU VIẾT/SỬA LYRICS ———
@@ -349,15 +467,51 @@ export async function POST(req: NextRequest) {
     // Tránh false positive: "sửa bài hát" khi chưa có lyrics trong history → không vào lyrics flow
     const isEditNoHistory = !hasLyricsInHistory && /sửa|thay|chỉnh|chỉnh sửa|edit|viết lại|cập nhật/i.test(lastMsg);
 
+    // ——— PHÁT HIỆN YÊU CẦU TẠO SUNO PROMPT ———
+    if (detectSunoPromptIntent(lastMsg) && hasLyricsInHistory) {
+      let genre = 'Ballad';
+      let tone = 'buồn';
+      let voice = 'nữ';
+
+      // Lấy thể loại, tông, giọng từ lịch sử lyrics
+      for (let i = messages.length - 2; i >= 0; i--) {
+        const m = messages[i];
+        if (m.role === 'ai') {
+          const match = m.content.match(/🎵 \*\*Đang sáng tác lyrics (.*?) — Tông: (.*?) — (.*?)\.\.\.\*\*/);
+          if (match) {
+            genre = match[1];
+            tone = match[2];
+            voice = match[3].includes('nam') ? 'nam' : 'nữ';
+            break;
+          }
+        }
+      }
+
+      try {
+        const promptRes = await fetch(`${backendUrl}/generate-suno-prompt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: lastMsg, genre, tone, voice, style: '', extra: '', messages: [] }),
+          signal: AbortSignal.timeout(30000),
+        });
+        if (promptRes.ok) {
+          const data = await promptRes.json();
+          const reply = `🎵 **Suno Prompt** — ${data.genre} | Tông: ${data.tone} | ${data.voice}\n\n\`\`\`\n${data.suno_prompt}\n\`\`\`\n\n📌 **BPM:** ${data.bpm} | **Thể loại:** ${data.genre}\n📝 **Chủ đề:** ${data.theme || lastMsg}\n\n> Copy prompt trên dán vào Suno để tạo nhạc.`;
+          return NextResponse.json({ reply });
+        }
+      } catch {}
+      // Fall through nếu lỗi
+    }
+
     if ((detectLyricsIntent(lastMsg) && !isEditNoHistory) || isLyricsEdit) {
       let genre = 'Ballad';
       let tone = 'buồn';
 
-      // Lấy thể loại và tông từ lịch sử
+      // Lấy thể loại, tông, giọng từ lịch sử
       for (let i = messages.length - 2; i >= 0; i--) {
         const m = messages[i];
         if (m.role === 'ai') {
-          const match = m.content.match(/🎵 \*\*Đang sáng tác lyrics (.*?) — Tông: (.*?)\.\.\.\*\*/);
+          const match = m.content.match(/🎵 \*\*Đang sáng tác lyrics (.*?) — Tông: (.*?) — (.*?)\.\.\.\*\*/);
           if (match) {
             genre = match[1];
             tone = match[2];
@@ -369,11 +523,13 @@ export async function POST(req: NextRequest) {
       // Đè bằng phân tích từ tin nhắn mới nhất nếu người dùng ghi rõ thể loại/tông mới
       const parsed = parseLyricsRequest(lastMsg);
       const lower = lastMsg.toLowerCase();
-      const hasGenreKeyword = ['ballad', 'folk', 'pop', 'vinahouse', 'bolero', 'r&b', 'rap', 'rock', 'cổ trang'].some(g => lower.includes(g));
-      const hasToneKeyword = ['vui', 'sôi động', 'hoài niệm', 'nhớ', 'buồn', 'hào hùng', 'lãng mạn'].some(t => lower.includes(t));
+      const hasGenreKeyword = ['ballad', 'folk', 'pop', 'vinahouse', 'dance', 'bolero', 'dân ca', 'dan ca', 'quan họ', 'quan ho', 'chèo', 'cheo', 'r&b', 'rnb', 'trap', 'rhythm', 'rap', 'hip hop', 'hip-hop', 'rock', 'metal', 'alternative', 'cổ trang', 'co trang', 'cổ phong', 'co phong', 'bán cổ', 'cách mạng', 'cach mang', 'hào hùng', 'hao hung', 'yêu nước', 'edm', 'dubstep', 'electronic', 'electro', 'jazz', 'blues', 'soul', 'trịnh', 'trinh', 'acoustic', 'miền tây', 'mien tay', 'sông nước', 'song nuoc', 'nhạc trẻ', 'nhac tre', 'gen z', 'genz', 'thanh xuân', 'thanh xuan', 'tuổi trẻ', 'tuoi tre', 'trẻ trung', 'tre trung', 'v-pop', 'vpop', 'pop việt', 'pop viet'].some(g => lower.includes(g));
+      const hasToneKeyword = ['vui', 'sôi động', 'soi dong', 'hào hứng', 'hao hung', 'tươi sáng', 'tuoi sang', 'hoài niệm', 'hoai niem', 'nhớ', 'nho', 'hoài cổ', 'hoai co', 'buồn', 'buon', 'hào hùng', 'hao hung', 'mạnh mẽ', 'manh me', 'lãng mạn', 'lang man', 'tình yêu', 'tinh yeu', 'ngọt ngào', 'ngot ngao', 'sâu lắng', 'sau lang', 'sâu sắc', 'sau sac', 'suy tư', 'suy tu', 'da diết', 'da diet', 'đau', 'dau', 'khắc khoải', 'khac khoai', 'đơn phương', 'don phuong', 'yêu thầm', 'yeu tham', 'thầm yêu', 'tan vỡ', 'tan vo', 'chia tay', 'đổ vỡ', 'do vo', 'hạnh phúc', 'hanh phuc', 'vui vẻ', 'vui ve', 'cuộc sống', 'cuoc song', 'mãnh liệt', 'manh liet', 'cuồng nhiệt', 'cuong nhiet', 'đam mê', 'dam me', 'tự sự', 'tu su', 'kể chuyện', 'ke chuyen', 'hồi tưởng', 'hoi tuong', 'ẩn dụ', 'an du', 'thiên nhiên', 'thien nhien', 'mưa', 'mua', 'gió', 'gio', 'hoa', 'hy vọng', 'hy vong', 'tương lai', 'tuong lai', 'mới', 'moi', 'nhớ nhung', 'nho nhung', 'kỷ niệm', 'ky niem', 'xưa', 'xua', 'gen z', 'genz', 'thanh xuân', 'thanh xuan', 'tuổi trẻ', 'tuoi tre', 'trẻ trung', 'tre trung', 'vui tươi', 'vui toi', 'nhí nhảnh', 'nhi nhanh', 'tinh nghịch', 'tinh nghich', 'dễ thương', 'de thuong'].some(t => lower.includes(t));
+      const hasVoiceKeyword = ['giọng nữ', 'giọng nam', 'nữ', 'nam', 'female', 'male'].some(v => lower.includes(v));
       
       if (hasGenreKeyword) genre = parsed.genre;
       if (hasToneKeyword) tone = parsed.tone;
+      const voice = hasVoiceKeyword ? parsed.voice : 'nữ'; // Mặc định: nữ
       const prompt = lastMsg;
 
       // ── Kiểm tra backend có online không (timeout ngắn 4s) ──
@@ -391,7 +547,70 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // ── Gọi endpoint sinh lyrics (với retry 1 lần) ──
+      // Helper: lấy lyrics từ AI message cuối
+      function getLastLyrics(): string {
+        for (let i = messages.length - 2; i >= 0; i--) {
+          const m = messages[i];
+          if (m.role === 'ai') {
+            const content = m.content.replace(/^🎵 \*\*Đang sáng tác lyrics .+?\*\*\n\n---\n\n/, '');
+            if (content.includes('[Verse 1]') || content.includes('[Chorus]')) return content;
+          }
+        }
+        return '';
+      }
+
+      // ── Nếu là edit section ──
+      if (isLyricsEdit) {
+        const section = extractEditSection(lastMsg);
+        const originalLyrics = getLastLyrics();
+        const editRes = await fetch(`${backendUrl}/edit-lyrics-section`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Gemini-API-Key': process.env.GEMINI_API_KEY || '' },
+          body: JSON.stringify({
+            original_lyrics: originalLyrics,
+            section: section || 'Chorus',
+            instruction: lastMsg,
+            genre, tone, voice,
+          }),
+          signal: AbortSignal.timeout(120_000),
+        });
+        if (editRes.ok) {
+          const data = await editRes.json();
+          const label = section ? `**${section}**` : 'bài hát';
+          return NextResponse.json({ reply: `✏️ **Đã chỉnh sửa ${label}** — ${genre} | Tông: ${tone}\n\n---\n\n${data.edited_lyrics || 'Không có kết quả.'}` });
+        }
+      }
+
+      // ── Nếu yêu cầu "tiếp tục" (lyrics bị cut-off) ──
+      if (detectContinueIntent(lastMsg) && hasLyricsInHistory) {
+        const partialLyrics = getLastLyrics();
+        const contRes = await fetch(`${backendUrl}/continue-lyrics`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Gemini-API-Key': process.env.GEMINI_API_KEY || '' },
+          body: JSON.stringify({ partial_lyrics: partialLyrics, genre, tone, voice }),
+          signal: AbortSignal.timeout(120_000),
+        });
+        if (contRes.ok) {
+          const data = await contRes.json();
+          return NextResponse.json({ reply: `▶️ **Tiếp tục lyrics** — ${genre} | Tông: ${tone}\n\n---\n\n${data.continued_lyrics || 'Không có kết quả.'}` });
+        }
+      }
+
+      // ── Nếu yêu cầu "ghép ý" (hoàn chỉnh từ 1-2 câu) ──
+      if (detectCompleteIntent(lastMsg)) {
+        const completeRes = await fetch(`${backendUrl}/complete-lyrics`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Gemini-API-Key': process.env.GEMINI_API_KEY || '' },
+          body: JSON.stringify({ seed_lines: prompt, genre, tone, voice }),
+          signal: AbortSignal.timeout(120_000),
+        });
+        if (completeRes.ok) {
+          const data = await completeRes.json();
+          return NextResponse.json({ reply: `🤝 **Hoàn chỉnh lyrics từ ý của bạn** — ${genre} | Tông: ${tone}\n\n---\n\n${data.completed_lyrics || 'Không có kết quả.'}` });
+        }
+      }
+
+      // ── Gọi endpoint sinh lyrics mới (với retry 1 lần) ──
       let lyricsRes: Response | null = null;
       let lyricsError = '';
 
@@ -407,6 +626,7 @@ export async function POST(req: NextRequest) {
               prompt, 
               genre, 
               tone,
+              voice,
               style: '',
               extra: '',
               messages: messages.map((m: any) => ({
@@ -433,7 +653,8 @@ export async function POST(req: NextRequest) {
       }
 
       // Gửi header prefix thể loại trước khi stream
-      const prefix = `🎵 **Đang sáng tác lyrics ${genre} — Tông: ${tone}...**\n\n---\n\n`;
+      const voiceLabel = voice === 'nam' ? 'giọng nam' : 'giọng nữ';
+      const prefix = `🎵 **Đang sáng tác lyrics ${genre} — Tông: ${tone} — ${voiceLabel}...**\n\n---\n\n`;
 
       const stream = new ReadableStream({
         async start(controller) {
@@ -482,6 +703,9 @@ export async function POST(req: NextRequest) {
     let resultsData: { found: boolean; count: number; results: any[]; latest_draw_id?: number; draw_date?: string } | null = null;
     let feedbackReport: any = null;
     let scheduleData: any = null;
+    let lotteryStatusData: any = null;
+    let nextDrawData: any = null;
+    let lotteryPredictData: any = null;
     console.log("DEBUG [chat/route.ts] — handler loaded, intent:", intent.type, "game:", intent.gameType);
     let padLen = intent.padLen;
     let outerGameType = intent.gameType;
@@ -492,8 +716,42 @@ export async function POST(req: NextRequest) {
       // Auto-update nếu người dùng yêu cầu
       if (intent.type === 'update' || /cập nhật|tải mới|cào mới|update/i.test(lastMsg.toLowerCase())) {
         try {
-          await fetch(`${backendUrl}/auto-update`, { method: 'POST', signal: AbortSignal.timeout(10000) });
+          const updRes = await fetch(`${backendUrl}/auto-update`, { method: 'POST', signal: AbortSignal.timeout(10000) });
+          if (updRes.ok) {
+            const updData = await updRes.json();
+            const msg = updData.message || 'Đã khởi động cập nhật dữ liệu.';
+            return NextResponse.json({ reply: `🔄 **Cập nhật dữ liệu**
+
+${msg}
+
+⏳ Quá trình chạy ngầm trong 1-2 phút. Hãy gõ "kết quả [game]" sau đó để xem dữ liệu mới.` });
+          }
         } catch {}
+        return NextResponse.json({ reply: '❌ **Không thể kết nối backend để cập nhật.**\n\nVui lòng kiểm tra backend đã chạy chưa.' });
+      }
+
+      // === Kiểm tra backend online trước khi fetch (predict/stats/results/filter/deep_query) ===
+      if (!['none', 'update'].includes(intent.type)) {
+        try {
+          const hc = await fetch(`${backendUrl}/`, { signal: AbortSignal.timeout(4000) });
+          if (!hc.ok) throw new Error('not ok');
+        } catch {
+          return NextResponse.json({
+            reply: `❌ **Backend chưa khởi động.**
+
+Không thể kết nối đến \`${backendUrl}\`.
+
+**Cách khắc phục:**
+1. Mở thư mục \`D:\\AI SO XO\\backend\`
+2. Chạy lệnh: \`python -m uvicorn main:app --host 0.0.0.0 --port 8098\`
+3. Đợi 60-120 giây để model load xong
+4. Quay lại chat và gửi lại tin nhắn
+
+📌 *Sau khi có backend, chức năng phân tích dự đoán, thống kê, kết quả sẽ hoạt động.*
+
+*Vui lòng cập nhật \`X-Backend-Url\` trong Cài đặt nếu backend chạy port khác.*`
+          });
+        }
       }
 
       const requests: Promise<any>[] = [];
@@ -542,6 +800,12 @@ export async function POST(req: NextRequest) {
           fetch(`${backendUrl}/pattern-context?game_type=${gameType}`, { signal: AbortSignal.timeout(3000) })
         );
       }
+      // Thống kê chi tiết khi user yêu cầu
+      if (intent.type === 'stats') {
+        requests.push(
+          fetch(`${backendUrl}/statistics/${gameType}?last_n=100`, { signal: AbortSignal.timeout(10000) })
+        );
+      }
 
       if (intent.type === 'deep_query' && intent.number) {
         requests.push(
@@ -552,6 +816,24 @@ export async function POST(req: NextRequest) {
       if (intent.type === 'filter') {
         requests.push(
           fetch(`${backendUrl}/query-filter`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_type: gameType, numbers: intent.numbers.length > 0 ? intent.numbers : null, position: intent.position, structure: intent.structure }), signal: AbortSignal.timeout(5000) })
+        );
+      }
+
+      // Lottery status / next draw / lottery predict intents
+      if (intent.type === 'lottery_status') {
+        requests.push(
+          fetch(`${backendUrl}/today-lottery`, { signal: AbortSignal.timeout(5000) })
+        );
+      }
+      if (intent.type === 'next_draw') {
+        requests.push(
+          fetch(`${backendUrl}/next-draw/${gameType}`, { signal: AbortSignal.timeout(5000) })
+        );
+      }
+      if (intent.type === 'lottery_predict') {
+        requests.push(
+          fetch(`${backendUrl}/expert-predict?game=${gameType}`, { signal: AbortSignal.timeout(5000) }),
+          fetch(`${backendUrl}/brain?game=${gameType}`, { signal: AbortSignal.timeout(5000) })
         );
       }
 
@@ -602,6 +884,18 @@ export async function POST(req: NextRequest) {
             advancedPredData.patterns = pcData.patterns;
           } catch {}
         }
+
+        // Parse statistics detail (4th request for stats intent)
+        if (intent.type === 'stats') {
+          const statsRes = settled[settledIdx++];
+          if (statsRes?.status === 'fulfilled' && statsRes.value.ok) {
+            try {
+              const statsDetail = await statsRes.value.json();
+              if (!advancedPredData) advancedPredData = {};
+              advancedPredData.statistics_detail = statsDetail;
+            } catch {}
+          }
+        }
       }
 
       if (intent.type === 'deep_query' && intent.number) {
@@ -616,6 +910,27 @@ export async function POST(req: NextRequest) {
         if (filterRes?.status === 'fulfilled' && filterRes.value.ok) {
           try { filterQueryData = await filterRes.value.json(); } catch {}
         }
+      }
+
+      // Parse lottery status / next draw / lottery predict
+      if (intent.type === 'lottery_status') {
+        const statusRes = settled[settledIdx++];
+        if (statusRes?.status === 'fulfilled' && statusRes.value.ok) {
+          try { lotteryStatusData = await statusRes.value.json(); } catch {}
+        }
+      }
+      if (intent.type === 'next_draw') {
+        const ndRes = settled[settledIdx++];
+        if (ndRes?.status === 'fulfilled' && ndRes.value.ok) {
+          try { nextDrawData = await ndRes.value.json(); } catch {}
+        }
+      }
+      if (intent.type === 'lottery_predict') {
+        const expertRes = settled[settledIdx++];
+        const brainRes = settled[settledIdx++];
+        const expertData = expertRes?.status === 'fulfilled' && expertRes.value.ok ? await expertRes.value.json() : null;
+        const brainData = brainRes?.status === 'fulfilled' && brainRes.value.ok ? await brainRes.value.json() : null;
+        lotteryPredictData = { expert: expertData, brain: brainData };
       }
 
       // === FETCH RESULTS DETAILS (skip if already fetched from initial batch) ===
@@ -634,17 +949,27 @@ export async function POST(req: NextRequest) {
           if (backendStats[key]) datesToQuery.add(backendStats[key]);
         }
 
-        if (datesToQuery.size > 0 || intent.drawId !== null) {
+        // Fallback: nếu intent.results mà không có date/drawId → fetch latest
+        const isResultsWithoutDate = intent.type === 'results' && datesToQuery.size === 0 && intent.drawId === null;
+
+        if (datesToQuery.size > 0 || intent.drawId !== null || isResultsWithoutDate) {
           try {
             const resultPromises: Promise<any>[] = [];
+            const bingoCount = gameType === 'bingo18' ? { count: 10 } : {};
             if (intent.drawId !== null) {
               resultPromises.push(
-                  fetch(`${backendUrl}/results`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draw_id: intent.drawId, game_type: gameType }), signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+                  fetch(`${backendUrl}/results`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draw_id: intent.drawId, game_type: gameType, ...bingoCount }), signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+                );
+              }
+              // Fallback: fetch latest results (count=1) khi user hỏi "kết quả" mà không có date/drawId
+              if (isResultsWithoutDate) {
+                resultPromises.push(
+                  fetch(`${backendUrl}/results`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_type: gameType, count: 1, ...bingoCount }), signal: AbortSignal.timeout(FETCH_TIMEOUT) })
                 );
               }
               [...datesToQuery].forEach(d => {
                 resultPromises.push(
-                  fetch(`${backendUrl}/results`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d, game_type: gameType }), signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+                  fetch(`${backendUrl}/results`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d, game_type: gameType, ...bingoCount }), signal: AbortSignal.timeout(FETCH_TIMEOUT) })
               );
             });
 
@@ -763,9 +1088,6 @@ export async function POST(req: NextRequest) {
 
       dataContext += `[THỐNG KÊ]\nKỳ: ${total} | Gần nhất: ${latest} — ${latestNum}\nNóng 20 kỳ: ${hot}\nLạnh: ${cold}\nGan TB: ${avgGap} kỳ\n`;
 
-      if (backendPrediction) {
-        dataContext += `[KẾT QUẢ DỰ ĐOÁN TỪ HỆ THỐNG — TRÌNH BÀY NGUYÊN VĂN]\n${backendPrediction}\n`;
-      }
     }
 
     // === Advanced model data (chỉ cho predict/stats) ===
@@ -861,6 +1183,80 @@ export async function POST(req: NextRequest) {
       dataContext += advStr;
     }
 
+    // === Thống kê chi tiết (cho stats intent) ===
+    if (isResults || isPredict) {
+      // skip
+    }
+    if (intent.type === 'stats' && advancedPredData?.statistics_detail) {
+      const sd = advancedPredData.statistics_detail;
+      let statsStr = `\n[THỐNG KÊ CHI TIẾT — ${sd.game || outerGameType}] (Phân tích ${sd.analyzed_draws} kỳ gần nhất)\n`;
+
+      // Hot & Cold
+      if (sd.hot_numbers_top10?.length) {
+        statsStr += `🔥 Số nóng nhất: ${sd.hot_numbers_top10.map((x: any) => `${fmtNum(x.number, outerGameType, padLen)} (${x.count} lần)`).join(' | ')}\n`;
+      }
+      if (sd.cold_numbers_bottom10?.length) {
+        statsStr += `❄️ Số lạnh nhất: ${sd.cold_numbers_bottom10.map((x: any) => `${fmtNum(x.number, outerGameType, padLen)} (${x.count} lần)`).join(' | ')}\n`;
+      }
+      if (sd.very_lo_gan?.length) {
+        statsStr += `⚠️ Lô gan > 50 kỳ: ${sd.very_lo_gan.map((x: any) => `${fmtNum(x.number, outerGameType, padLen)} (skip ${x.skip})`).join(' | ')}\n`;
+      }
+
+      // Gan top 10
+      if (sd.lo_gan_top10?.length) {
+        statsStr += `\n📊 LÔ GAN TOP 10:\n`;
+        sd.lo_gan_top10.forEach((x: any, i: number) => {
+          statsStr += `  ${i+1}. ${fmtNum(x.number, outerGameType, padLen)} — skip ${x.skip} kỳ\n`;
+        });
+      }
+
+      // Cấu trúc bộ số
+      if (sd.structure) {
+        const s = sd.structure;
+        statsStr += `\n📐 CẤU TRÚC BỘ SỐ:\n`;
+        if (s.even_odd) {
+          statsStr += `  Chẵn/Lẻ: ${Object.entries(s.even_odd).map(([k,v]) => `${k} (${v} lần)`).join(' | ')}\n`;
+        }
+        if (s.zone_distribution) {
+          statsStr += `  Phân vùng (Thấp/Giữa/Cao): ${Object.entries(s.zone_distribution).map(([k,v]) => `${k} (${v} lần)`).join(' | ')}\n`;
+        }
+        if (s.sum_stats) {
+          statsStr += `  Tổng 5 số: min=${s.sum_stats.min}, max=${s.sum_stats.max}, TB=${s.sum_stats.avg}, Trung vị=${s.sum_stats.median}\n`;
+        }
+        if (s.consecutive_pct !== undefined) {
+          statsStr += `  Kỳ có ≥2 số liên tiếp: ${s.consecutive_pct}%\n`;
+        }
+      }
+
+      // Cặp hay ra cùng nhau
+      if (sd.top_pairs?.length) {
+        statsStr += `\n🔗 CẶP SỐ HAY RA CÙNG NHAU:\n`;
+        sd.top_pairs.slice(0, 8).forEach((x: any, i: number) => {
+          statsStr += `  ${i+1}. ${fmtNum(x.pair[0], outerGameType, padLen)}-${fmtNum(x.pair[1], outerGameType, padLen)} (${x.count} lần)\n`;
+        });
+      }
+
+      // Xu hướng 10 kỳ
+      if (sd.trend_10?.length) {
+        statsStr += `\n📈 10 KỲ GẦN NHẤT:\n`;
+        sd.trend_10.forEach((d: any) => {
+          const nums = d.numbers.map((n: number) => fmtNum(n, outerGameType, padLen)).join('-');
+          statsStr += `  Kỳ #${d.id} (${d.date}): ${nums} | Tổng: ${d.sum}\n`;
+        });
+      }
+
+      // Số đặc biệt
+      if (sd.special_stats?.top_bonus?.length) {
+        statsStr += `\n⭐ SỐ ĐẶC BIỆT:\n`;
+        statsStr += `  Top: ${sd.special_stats.top_bonus.map((x: any) => `${fmtNum(x.number, outerGameType, padLen)} (${x.count} lần)`).join(' | ')}\n`;
+        if (sd.special_stats.bonus_gan_top5?.length) {
+          statsStr += `  Gan top: ${sd.special_stats.bonus_gan_top5.map((x: any) => `${fmtNum(x.number, outerGameType, padLen)} (skip ${x.skip})`).join(' | ')}\n`;
+        }
+      }
+
+      dataContext += statsStr;
+    }
+
     // === Hot/cold + lo gan (chỉ cho predict/stats) ===
     if (isPredict && advancedPredData?.hot_cold) {
       const hc = advancedPredData.hot_cold;
@@ -935,6 +1331,7 @@ export async function POST(req: NextRequest) {
         dataContext += `Kỳ gần nhất: #${game.latest_draw} (${game.latest_date || '?'})\n`;
         const nextTime = game?.next_draw_time ? ` lúc ${game.next_draw_time}` : '';
         const scheduleNote = outerGameType === 'bingo18' ? '(PRNG, mỗi 2 phút)' :
+                            outerGameType === 'lotto535' ? '(13:00 & 21:00)' :
                             outerGameType === 'keno' ? '(mỗi 10 phút)' : '(18:00 hàng ngày)';
         dataContext += `Kỳ quay tới: #${nextDraw} — ${game?.next_draw_date || '?'}${nextTime} (${game?.next_draw_weekday || '?'}) ${scheduleNote}\n`;
       } else {
@@ -943,7 +1340,8 @@ export async function POST(req: NextRequest) {
       if (game?.next_draw_today) {
         const timeNote = outerGameType === 'bingo18' ? '(PRNG, mỗi 2 phút cả ngày)' :
                         outerGameType === 'keno' ? '(mỗi 10 phút cả ngày)' :
-                        '(sau 18:00 hôm nay)';
+                            outerGameType === 'lotto535' ? '(13:00 & 21:00 hàng ngày)' :
+                            '(sau 18:00 hôm nay)';
         dataContext += `⚠ Hôm nay CÓ quay! ${timeNote}\n`;
       }
     }
@@ -954,7 +1352,7 @@ export async function POST(req: NextRequest) {
       const schedInfo: Record<string, string> = {
         max3d: 'Thứ 2/4/6 lúc 18:00',
         max3dpro: 'Thứ 3/5/7 lúc 18:00',
-        lotto535: 'Thứ 3/5/7 lúc 18:00',
+        lotto535: '13:00 & 21:00 hàng ngày',
         mega645: 'Thứ 4/6/CN lúc 18:00',
         power655: 'Thứ 2/4/6 lúc 18:00',
         keno: 'Hàng ngày mỗi 10 phút (06:00-22:00)',
@@ -1009,6 +1407,96 @@ export async function POST(req: NextRequest) {
       dataContext += ds;
     }
 
+    // Lottery status data
+    if (intent.type === 'lottery_status' && lotteryStatusData) {
+      let ls = `\n[LỊCH XỔ SỐ HÔM NAY]\n`;
+      ls += `Thời gian: ${lotteryStatusData.time} ${lotteryStatusData.date} (${lotteryStatusData.weekday})\n`;
+      ls += `Tổng game hôm nay: ${lotteryStatusData.count_today}\n\n`;
+      ls += `Game quay hôm nay:\n`;
+      for (const g of lotteryStatusData.games_today || []) {
+        ls += `- ${g.name}: ${g.draw_time} | ${g.status || ''}\n`;
+        if (g.prediction?.numbers) {
+          ls += `  Dự đoán: ${g.prediction.numbers.join(' - ')} (ĐB: ${g.prediction.bonus || '?'}, tin cậy: ${g.prediction.confidence || 0}%)\n`;
+        }
+      }
+      if (lotteryStatusData.games_not_today?.length) {
+        ls += `\nGame không quay hôm nay:\n`;
+        for (const g of lotteryStatusData.games_not_today || []) {
+          ls += `- ${g.name}: quay ${g.next_draw_weekday || '?'} (${g.next_draw_date || '?'})\n`;
+        }
+      }
+      ls += `\n${lotteryStatusData.message}\n`;
+      dataContext += ls;
+    }
+
+    // Next draw data
+    if (intent.type === 'next_draw' && nextDrawData) {
+      let nd = `\n[KỲ QUAY TIẾP THEO - ${nextDrawData.game_name?.toUpperCase() || ''}]\n`;
+      nd += `Thời gian hiện tại: ${nextDrawData.current_time}\n`;
+      if (nextDrawData.current_draw) {
+        nd += `Kỳ hiện tại: #${nextDrawData.current_draw.id || '?'} (${nextDrawData.current_draw.date || '?'})\n`;
+        if (nextDrawData.current_draw.result) {
+          nd += `Kết quả: ${nextDrawData.current_draw.result.join(' - ')}\n`;
+        }
+      }
+      if (nextDrawData.next_draw) {
+        nd += `\nKỳ tiếp theo: #${nextDrawData.next_draw.id || '?'}\n`;
+        nd += `Ngày quay: ${nextDrawData.next_draw.date} lúc ${nextDrawData.next_draw.time}\n`;
+        nd += `Còn lại: ${nextDrawData.next_draw.time_remaining}\n`;
+        nd += `Hôm nay có quay: ${nextDrawData.next_draw.is_today ? 'CÓ' : 'KHÔNG'}\n`;
+      }
+      if (nextDrawData.prediction) {
+        const p = nextDrawData.prediction;
+        nd += `\nDự đoán kỳ tới:\n`;
+        if (p.numbers?.length) {
+          nd += `Số: ${p.numbers.join(' - ')}\n`;
+        }
+        if (p.bonus) {
+          nd += `Số đặc biệt: ${p.bonus}\n`;
+        }
+        if (p.confidence) {
+          nd += `Tin cậy: ${p.confidence}%\n`;
+        }
+        if (p.signals?.length) {
+          nd += `Tín hiệu:\n`;
+          for (const s of p.signals) {
+            nd += `  - ${s}\n`;
+          }
+        }
+      }
+      dataContext += nd;
+    }
+
+    // Lottery predict data (expert + brain)
+    if (intent.type === 'lottery_predict' && lotteryPredictData) {
+      let lp = `\n[DỰ ĐOÁN LOTTERY - ${outerGameType.toUpperCase()}]\n`;
+      if (lotteryPredictData.expert) {
+        const e = lotteryPredictData.expert;
+        lp += `Expert Predict:\n`;
+        lp += `Số: ${e.prediction?.join(' - ') || '?'}\n`;
+        lp += `Đặc biệt: ${e.bonus || '?'}\n`;
+        lp += `Tin cậy: ${e.confidence || 0}%\n`;
+        if (e.signals?.length) {
+          lp += `Tín hiệu: ${e.signals.join(' | ')}\n`;
+        }
+        if (e.hot_pairs?.length) {
+          lp += `Cặp hot: ${e.hot_pairs.map((p: any) => `${p[0]}-${p[1]}`).join(', ')}\n`;
+        }
+      }
+      if (lotteryPredictData.brain?.prediction) {
+        const b = lotteryPredictData.brain.prediction;
+        lp += `\nLotteryBrain AI:\n`;
+        lp += `Phương pháp: ${b.method || '?'}\n`;
+        if (b.predictions?.length) {
+          lp += `Top 10:\n`;
+          for (const p of b.predictions.slice(0, 10)) {
+            lp += `  - Số ${p[0]}: score ${p[1]?.toFixed(4)}\n`;
+          }
+        }
+      }
+      dataContext += lp;
+    }
+
     // Nén dataContext nếu quá dài (tối đa 3500 ký tự)
     if (dataContext.length > 3500) {
       const lines = dataContext.split('\n');
@@ -1038,12 +1526,17 @@ export async function POST(req: NextRequest) {
       timeZone: 'Asia/Ho_Chi_Minh'
     });
 
-    const intentInstruction = intent.type === 'results' ? 'Trả lời CHI TIẾT kết quả xổ số, hiển thị rõ các số trúng thưởng, kỳ quay, ngày quay.' :
-      intent.type === 'predict' ? 'Dùng DỮ LIỆU BÊN DƯỚI làm căn cứ chính. Phân tích ĐA CHIỀU: (1) Đồng thuận từ các mô hình, (2) Monte Carlo giả lập, (3) Chuỗi Markov, (4) LSTM/GRU deep learning, (5) Tần suất & Lô gan, (6) Lệch tâm lồng cầu, (7) Xu hướng nhiệt (10/20/50 kỳ), (8) Chữ số hàng. Đưa ra top dự đoán kèm % tin cậy và giải thích TẠI SAO các số đó được chọn.' :
-      intent.type === 'deep_query' ? 'Phân tích chi tiết số được yêu cầu: vòng đời, tần suất, gan, hộ tống, lịch sử xuất hiện.' :
-      intent.type === 'filter' ? 'Trả lời kết quả tra cứu/lọc cầu theo yêu cầu.' :
-      intent.type === 'update' ? 'Xác nhận đã cập nhật dữ liệu và tóm tắt.' :
-      'Trả lời trực tiếp câu hỏi của người dùng.';
+    const intentInstructionMap: Record<string, string> = {
+      'results': 'Trả lời CHI TIẾT kết quả xổ số, hiển thị rõ các số trúng thưởng, kỳ quay, ngày quay.',
+      'predict': 'Dùng DỮ LIỆU BÊN DƯỚI làm căn cứ chính. Phân tích ĐA CHIỀU: (1) Đồng thuận từ các mô hình, (2) Monte Carlo giả lập, (3) Chuỗi Markov, (4) LSTM/GRU deep learning, (5) Tần suất & Lô gan, (6) Lệch tâm lồng cầu, (7) Xu hướng nhiệt (10/20/50 kỳ), (8) Chữ số hàng. Đưa ra top dự đoán kèm % tin cậy và giải thích TẠI SAO các số đó được chọn.',
+      'lottery_status': 'Trả lời TẤT CẢ xổ số hôm nay: game nào quay, giờ nào, dự đoán nhanh. Hiển thị bảng tổng hợp.',
+      'next_draw': 'Trả lời chi tiết kỳ quay tiếp theo: ngày giờ, dự đoán, tín hiệu. Hiển thị rõ ràng.',
+      'lottery_predict': 'Dự đoán chi tiết: kết hợp Expert Predict + LotteryBrain AI. Hiển thị bảng so sánh, phân tích tín hiệu, cặp hot.',
+      'deep_query': 'Phân tích chi tiết số được yêu cầu: vòng đời, tần suất, gan, hộ tống, lịch sử xuất hiện.',
+      'filter': 'Trả lời kết quả tra cứu/lọc cầu theo yêu cầu.',
+      'update': 'Xác nhận đã cập nhật dữ liệu và tóm tắt.',
+    };
+    const intentInstruction = intentInstructionMap[intent.type] || 'Trả lời trực tiếp câu hỏi của người dùng.';
 
     const _r = (n: string) => `\n🔴 NGUYÊN TẮC ${n} —`;
     const rules: string[] = [
@@ -1231,6 +1724,66 @@ export async function POST(req: NextRequest) {
       } catch {}
     }
 
+    // 4b. Nếu có dự đoán từ backend → trả về TRỰC TIẾP, bỏ qua LLM (tránh LLM bị loạn)
+    if ((intent.type === 'predict' || intent.type === 'stats' || intent.type === 'results') && backendPrediction) {
+      let fullReply = backendPrediction;
+      // Nếu là stats intent → append thống kê chi tiết
+      if (intent.type === 'stats' && advancedPredData?.statistics_detail) {
+        const sd = advancedPredData.statistics_detail;
+        const fmtN = (n: number) => String(n).padStart(padLen, '0');
+        let extra = `\n\n---\n📊 **THỐNG KÊ CHI TIẾT — ${sd.game || outerGameType}** (${sd.analyzed_draws} kỳ gần nhất)\n\n`;
+        if (sd.hot_numbers_top10?.length) {
+          extra += `🔥 **Số nóng nhất:** ${sd.hot_numbers_top10.map((x: any) => `${fmtN(x.number)} (${x.count} lần)`).join(' | ')}\n\n`;
+        }
+        if (sd.cold_numbers_bottom10?.length) {
+          extra += `❄️ **Số lạnh nhất:** ${sd.cold_numbers_bottom10.map((x: any) => `${fmtN(x.number)} (${x.count} lần)`).join(' | ')}\n\n`;
+        }
+        if (sd.lo_gan_top10?.length) {
+          extra += `📊 **LÔ GAN TOP 10:**\n`;
+          sd.lo_gan_top10.forEach((x: any, i: number) => {
+            extra += `${i+1}. ${fmtN(x.number)} — skip ${x.skip} kỳ\n`;
+          });
+          extra += `\n`;
+        }
+        if (sd.very_lo_gan?.length) {
+          extra += `⚠️ **Lô gan > 50 kỳ:** ${sd.very_lo_gan.map((x: any) => `${fmtN(x.number)} (skip ${x.skip})`).join(' | ')}\n\n`;
+        }
+        if (sd.structure) {
+          const s = sd.structure;
+          extra += `📐 **CẤU TRÚC BỘ SỐ:**\n`;
+          if (s.even_odd) extra += `  Chẵn/Lẻ: ${Object.entries(s.even_odd).map(([k,v]) => `${k} (${v} lần)`).join(' | ')}\n`;
+          if (s.zone_distribution) extra += `  Phân vùng (Thấp/Giữa/Cao): ${Object.entries(s.zone_distribution).map(([k,v]) => `${k} (${v} lần)`).join(' | ')}\n`;
+          if (s.sum_stats) extra += `  Tổng 5 số: min=${s.sum_stats.min}, max=${s.sum_stats.max}, TB=${s.sum_stats.avg}, Trung vị=${s.sum_stats.median}\n`;
+          if (s.consecutive_pct !== undefined) extra += `  Kỳ có ≥2 số liên tiếp: ${s.consecutive_pct}%\n`;
+          extra += `\n`;
+        }
+        if (sd.top_pairs?.length) {
+          extra += `🔗 **CẶP SỐ HAY RA CÙNG NHAU:**\n`;
+          sd.top_pairs.slice(0, 8).forEach((x: any, i: number) => {
+            extra += `${i+1}. ${fmtN(x.pair[0])}-${fmtN(x.pair[1])} (${x.count} lần)\n`;
+          });
+          extra += `\n`;
+        }
+        if (sd.trend_10?.length) {
+          extra += `📈 **10 KỲ GẦN NHẤT:**\n`;
+          sd.trend_10.forEach((d: any) => {
+            const nums = d.numbers.map((n: number) => fmtN(n)).join('-');
+            extra += `Kỳ #${d.id} (${d.date}): ${nums} | Tổng: ${d.sum}\n`;
+          });
+          extra += `\n`;
+        }
+        if (sd.special_stats?.top_bonus?.length) {
+          extra += `⭐ **SỐ ĐẶC BIỆT:**\n`;
+          extra += `Top: ${sd.special_stats.top_bonus.map((x: any) => `${fmtN(x.number)} (${x.count} lần)`).join(' | ')}\n`;
+          if (sd.special_stats.bonus_gan_top5?.length) {
+            extra += `Gan top: ${sd.special_stats.bonus_gan_top5.map((x: any) => `${fmtN(x.number)} (skip ${x.skip})`).join(' | ')}\n`;
+          }
+        }
+        fullReply += extra;
+      }
+      return NextResponse.json({ reply: fullReply });
+    }
+
     const activeOllamaUrl = activeSettings.ollama_url || OLLAMA_URL;
     const activeOllamaModel = activeSettings.ollama_chat_model || OLLAMA_CHAT_MODEL;
     const activeOllamaApiKey = activeSettings.ollama_api_key || process.env.OLLAMA_API_KEY;
@@ -1248,12 +1801,25 @@ export async function POST(req: NextRequest) {
 
     if (result) return result;
 
+    // Nếu có dự đoán → trả về trực tiếp, không cần AI (tránh LLM bị loạn)
+    const isPredictIntent = intent.type === 'predict' || intent.type === 'stats' || intent.type === 'results';
+    if (isPredictIntent) {
+      if (backendPrediction) {
+        return NextResponse.json({ reply: backendPrediction });
+      }
+      if (dataContext) {
+        return NextResponse.json({ reply: formatDataContextToMarkdown(dataContext) });
+      }
+    }
+
     const isLocal = backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1');
+    const isHuggingFace = backendUrl.includes('huggingface') || process.env.HF_SPACE || process.env.SPACE_ID || false;
     const systemDataSection = dataContext ? `\n\n---\n${formatDataContextToMarkdown(dataContext)}` : "";
-    const debugInfo = lastGeminiError ? `\n\n⚠️ *Chi tiết lỗi hệ thống:* \`${lastGeminiError}\`` : "\n\n⚠️ *Chi tiết lỗi hệ thống:* `Không tìm thấy biến môi trường GEMINI_API_KEY`";
     const errorMessage = isLocal
-      ? `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối Gemini hay Ollama.\n\nVui lòng kiểm tra API key Gemini hoặc khởi động Ollama.\${debugInfo}\${systemDataSection}`
-      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY) trên Cloudflare Pages.\${debugInfo}\${systemDataSection}`;
+      ? `💻 **Local Backend**\n\nHệ thống đang chạy ở chế độ local. AI chat (Gemini/Ollama) chưa được kết nối.\n\nCác tính năng dự đoán xổ số vẫn hoạt động bình thường qua backend.\n${systemDataSection}`
+      : isHuggingFace
+        ? `🚀 **Hugging Face Space**\n\nDịch vụ AI chat chưa được cấu hình cho Space này.\n\nVui lòng thiết lập \`GEMINI_API_KEY\` trong Settings → Secrets của Space.\n${systemDataSection}`
+        : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY).\n${systemDataSection}`;
 
     return NextResponse.json({
       reply: errorMessage

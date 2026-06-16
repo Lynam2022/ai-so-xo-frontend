@@ -45,9 +45,9 @@ export default function AdminSettingsModal({ isOpen, onClose, onSettingsSaved }:
 
   // Resolve active backend URL based on mode/storage
   const getActiveBackendUrl = (mode: string, customUrl: string) => {
-    if (mode === 'local') return 'http://127.0.0.1:8000';
+    if (mode === 'local') return 'http://127.0.0.1:8098';
     if (mode === 'online') return 'https://hoai313-ai-so-xo.hf.space';
-    return customUrl.trim() || 'http://127.0.0.1:8000';
+    return customUrl.trim() || 'http://127.0.0.1:8098';
   };
 
   const activeBackendUrl = getActiveBackendUrl(backendMode, customBackendUrl);
@@ -60,9 +60,7 @@ export default function AdminSettingsModal({ isOpen, onClose, onSettingsSaved }:
     const savedUrl = localStorage.getItem('lottery_backend_url') || '';
     if (
       savedUrl === 'http://127.0.0.1:8098' ||
-      savedUrl === 'http://localhost:8098' ||
-      savedUrl === 'http://127.0.0.1:8000' ||
-      savedUrl === 'http://localhost:8000'
+      savedUrl === 'http://localhost:8098'
     ) {
       setBackendMode('local');
     } else if (savedUrl === 'https://hoai313-ai-so-xo.hf.space') {

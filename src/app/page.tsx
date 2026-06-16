@@ -167,9 +167,9 @@ export default function Home() {
       content
     ].join(' ').toLowerCase();
 
-    const LYRICS_KEYWORDS = ['viết bài hát','sáng tác','lyrics','lời bài hát','viết lời','tạo bài hát','bài nhạc','viết nhạc','ballad','folk-pop','vinahouse','bolero','verse','chorus','bridge','ca từ','lời nhạc'];
+    const LYRICS_KEYWORDS = ['viết bài hát','sáng tác','lyrics','lời bài hát','viết lời','tạo bài hát','bài nhạc','viết nhạc','ballad','folk-pop','vinahouse','bolero','verse','chorus','bridge','ca từ','lời nhạc','r&b','rnb','rap','hip hop','jazz','blues','rock','trịnh','acoustic','dân ca','edm','cổ trang','cách mạng','cổ phong','tình yêu','tình đơn phương','chia tay','tan vỡ','đơn phương','hạnh phúc','mãnh liệt','tự sự','ẩn dụ','hy vọng','nhớ nhung','kỷ niệm','yêu nhau','ngọt ngào','romantic','love','nhạc trẻ','gen z','genz','thanh xuân','tuổi trẻ','trẻ trung','v-pop','vpop','pop việt','nhí nhảnh','tinh nghịch','dễ thương','vui tươi','đời thường','bạn bè','tình bạn','ước mơ','freedom','youth','teen'];
     const isLyricsQuery = LYRICS_KEYWORDS.some(kw => allMessagesText.includes(kw));
-    const isPredictionQuery = /dự đoán|predict|số nào|kỳ tới|tiếp theo|xổ số|may mắn|max 3d|max3d|lotto|mega|keno|5\/35|6\/45|thống kê|số lạnh|số nóng|kết quả|giải đặc biệt|kỳ quay|hom nay|hôm nay/i.test(allMessagesText);
+    const isPredictionQuery = /dự đoán|predict|số nào|kỳ tới|kỳ sau|kỷ tới|kỷ sau|tiếp theo|xổ số|may mắn|max 3d|max3d|lotto|mega|keno|5\/35|6\/45|6\/55|power|655|645|bingo|thống kê|số lạnh|số nóng|kết quả|giải đặc biệt|kỳ quay|kỷ quay|hom nay|hôm nay|so xo|tư vấn|trúng số|dự đoán số|quay số|phân tích|soi cầu|soi cau|so cầu|bắt số|số đẹp|số may mắn|kqxsmb|kqxs|minh ngọc|vietlott|xổ số kiến thiết|tường thuật|kết quả xổ số|chốt số|số hôm nay/i.test(allMessagesText);
     setTypingMode(isLyricsQuery ? 'lyrics' : isPredictionQuery ? 'lottery' : 'general');
 
     // Lấy lịch sử hiện tại để gửi context (dùng chats snapshot trước khi re-render)
@@ -180,7 +180,11 @@ export default function Home() {
 
     // Gọi AI API (hỗ trợ Streaming)
     try {
-      const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
+      let savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
+      if (savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
+        savedUrl = 'http://127.0.0.1:8098';
+        localStorage.setItem('lottery_backend_url', savedUrl);
+      }
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 
@@ -288,8 +292,12 @@ export default function Home() {
     handleSendMessage("Đang tự động cập nhật dữ liệu kết quả xổ số mới nhất từ hệ thống...");
     
     try {
-      const savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
-      const activeUrl = savedUrl || process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+      let savedUrl = typeof window !== 'undefined' ? localStorage.getItem('lottery_backend_url') || '' : '';
+      if (savedUrl.includes('hoai313') || savedUrl.includes('hf.space')) {
+        savedUrl = 'http://127.0.0.1:8098';
+        localStorage.setItem('lottery_backend_url', savedUrl);
+      }
+      const activeUrl = savedUrl || process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
 
       const res = await fetch('/api/connector', {
         method: 'POST',

@@ -1,8 +1,8 @@
 "use client";
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Music2, BarChart2, Brain, Send, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Music2, BarChart2, Brain, Send, Sparkles, CheckCircle2, Download, Copy, Clock, History, Trash2, BookOpen } from 'lucide-react';
 import styles from './ChatArea.module.css';
 import { ChatSession } from '../types/chat';
 
@@ -149,8 +149,30 @@ function ThinkingIndicator({ mode, progress }: { mode: 'lyrics' | 'lottery' | 'g
   );
 }
 
+// ── Energy Curve Bar ──
+function EnergyCurveBar({ curve }: { curve: { section: string; peak: number }[] }) {
+  if (curve.length === 0) return null;
+  return (
+    <div style={{ display: 'flex', gap: '2px', alignItems: 'flex-end', height: '40px', margin: '8px 0', padding: '0 4px' }}>
+      {curve.map((c, i) => (
+        <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+          <div style={{
+            width: '100%', height: `${c.peak}%`, minHeight: '6px',
+            background: `linear-gradient(to top, #6366f1, #a78bfa)`,
+            borderRadius: '3px 3px 0 0',
+            transition: 'height 0.3s ease',
+            opacity: 0.85,
+          }} />
+          <span style={{ fontSize: '7px', color: '#94a3b8', whiteSpace: 'nowrap', writingMode: 'vertical-lr', textOrientation: 'mixed' as any }}>{c.section}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Lyrics Special Renderer ──
 function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: string; isLast: boolean; isTyping: boolean; MD: any; progress: number }) {
+  const [copied, setCopied] = useState(false);
   const match = content.match(/🎵 \*\*Đang sáng tác lyrics (.*?) — Tông: (.*?)\.\.\.\*\*\n\n---\n\n([\s\S]*)/);
   if (!match) {
     return (
@@ -165,12 +187,19 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
   const lyricsBody = match[3];
   const isDone = !isLast || !isTyping;
 
-  // Trích xuất các phân đoạn: [Intro], [Verse 1], [Chorus], v.v.
+  // Auto-save to history khi hoàn thành
+  useEffect(() => {
+    if (isDone && lyricsBody.trim()) {
+      addLyricsToHistory(lyricsBody, genre, tone);
+    }
+  }, [isDone]);
+
+  // Trích xuất các phân đoạn
   const sectionRegex = /\[(Intro|Verse \d+|Pre-Chorus|Chorus|Bridge|Chorus Climax|Outro)\]/gi;
   const sections = Array.from(lyricsBody.matchAll(sectionRegex)).map(m => m[1]);
   const currentSection = sections.length > 0 ? sections[sections.length - 1] : 'Intro';
 
-  // Trích xuất các hợp âm khác nhau: [Am], [G], [F], [Em], v.v. (bỏ qua các tên phân đoạn như Chorus, Verse)
+  // Trích xuất hợp âm
   const chordRegex = /\[([A-G][a-zA-Z0-9#b]*?)\]/g;
   const chords = Array.from(new Set(
     Array.from(lyricsBody.matchAll(chordRegex))
@@ -181,6 +210,42 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
       })
   ));
   const chordList = chords.length > 0 ? chords.join(', ') : '';
+
+  // Energy curve
+  const curve = parseEnergyCurve(lyricsBody);
+
+  // Rhyme detection
+  const rhymeMap = detectRhymes(lyricsBody);
+
+  // Export full content (including header)
+  const fullContent = content.replace(/^🎵 \*\*Đang sáng tác lyrics .+?\*\*\n\n---\n\n/, '');
+  const titleMatch = fullContent.match(/# 🎵 Song: "([^"]+)"/);
+  const songTitle = titleMatch ? titleMatch[1] : 'bai-hat';
+
+  const handleCopy = () => {
+    copyToClipboard(fullContent);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownload = () => {
+    downloadLyrics(fullContent, `${songTitle.replace(/[\\/:*?"<>|]/g, '_')}.md`);
+  };
+
+  // Render lyrics with rhyme highlighting
+  const renderLyricsWithRhymes = () => {
+    const lines = lyricsBody.split('\n');
+    const colorClasses = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa'];
+    return lines.map((line, idx) => {
+      const rhymeGroup = rhymeMap.get(idx);
+      const color = rhymeGroup !== undefined ? colorClasses[parseInt(rhymeGroup.split('-')[1]) % 5] : null;
+      return (
+        <div key={idx} style={color ? { borderLeft: `3px solid ${color}`, paddingLeft: '8px', margin: '1px 0' } : {}}>
+          {line || '\u00A0'}
+        </div>
+      );
+    });
+  };
 
   return (
     <div className={styles.lyricsContainer}>
@@ -199,7 +264,7 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
             </span>
             <span className={styles.bannerSubtitle}>
               {isDone 
-                ? `Đã hoàn thiện ${sections.length} phân đoạn ${chordList ? `| Hợp âm phối: ${chordList}` : ''}`
+                ? `Đã hoàn thiện ${sections.length} phân đoạn ${chordList ? `| Hợp âm: ${chordList}` : ''}`
                 : `Đang tiến hành viết phân đoạn: [${currentSection}]...`
               }
             </span>
@@ -210,6 +275,16 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
           </div>
         </div>
         <div className={styles.bannerRight}>
+          {isDone && (
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+              <button onClick={handleCopy} title="Sao chép lyrics" style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '4px', color: '#c4b5fd', padding: '4px 8px', cursor: 'pointer', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <Copy size={11} /> {copied ? 'Đã copy' : 'Copy'}
+              </button>
+              <button onClick={handleDownload} title="Tải xuống .md" style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '4px', color: '#c4b5fd', padding: '4px 8px', cursor: 'pointer', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <Download size={11} /> Tải
+              </button>
+            </div>
+          )}
           <Sparkles size={12} className={styles.sparkleIcon} />
           <span className={styles.bannerStatusText}>
             {isDone ? 'Lyrics Studio Pro' : 'AI Songwriter'}
@@ -219,11 +294,13 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
       
       {isLast && <SmoothProgressBar progress={progress} isActive={isTyping} />}
       
+      {isDone && curve.length > 0 && <EnergyCurveBar curve={curve} />}
+      
       {lyricsBody.trim() ? (
         <div className={styles.lyricsBodyText}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>
-            {lyricsBody}
-          </ReactMarkdown>
+          <div style={{ fontFamily: 'monospace', fontSize: '0.92em', lineHeight: '1.7' }}>
+            {renderLyricsWithRhymes()}
+          </div>
         </div>
       ) : (
         <div className={styles.lyricsEmptyPlaceholder}>
@@ -233,6 +310,123 @@ function LyricsMessage({ content, isLast, isTyping, MD, progress }: { content: s
       )}
     </div>
   );
+}
+
+// ── Energy Curve from Section Tags ──
+function parseEnergyCurve(lyrics: string): { section: string; peak: number }[] {
+  const tagRegex = /\[(Intro|Verse \d+|Pre-Chorus|Chorus|Bridge|Chorus Climax|Outro)\]\s*\n\[([^\]]*peak\s*(\d+)%[^\]]*)\]/gi;
+  const curve: { section: string; peak: number }[] = [];
+  let m;
+  while ((m = tagRegex.exec(lyrics)) !== null) {
+    curve.push({ section: m[1], peak: parseInt(m[3]) });
+  }
+  // Nếu không tìm thấy peak %, dùng giá trị mặc định
+  if (curve.length === 0) {
+    const defaultCurve: [string, number][] = [
+      ['Intro', 35], ['Verse 1', 40], ['Chorus', 60], ['Verse 2', 45],
+      ['Chorus', 60], ['Bridge', 55], ['Chorus Climax', 65], ['Outro', 30]
+    ];
+    const sections = Array.from(lyrics.matchAll(/\[(Intro|Verse \d+|Pre-Chorus|Chorus|Bridge|Chorus Climax|Outro)\]/gi)).map(m => m[1]);
+    for (const s of sections) {
+      const def = defaultCurve.find(d => d[0] === s);
+      curve.push({ section: s, peak: def ? def[1] : 50 });
+    }
+  }
+  return curve;
+}
+
+// ── Rhyme Detection ──
+function detectRhymes(lyrics: string): Map<number, string> {
+  const lines = lyrics.split('\n').filter(l => l.trim() && l.startsWith('[') && !l.includes(']'));
+  const rhymeMap = new Map<number, string>();
+  const lastWordMap = new Map<string, number[]>();
+  let rhymeGroup = 0;
+
+  lines.forEach((line, idx) => {
+    const content = line.replace(/\[.*?\]\s*/, '').trim();
+    if (!content) return;
+    const words = content.split(/[\s,;-]+/).filter(w => w.length >= 2);
+    if (words.length === 0) return;
+    const lastWord = words[words.length - 1].toLowerCase().replace(/[.,!?;]$/, '');
+    const lastSyllable = lastWord.slice(-3); // 3 ký tự cuối để check vần
+
+    let found = false;
+    for (const [key, groups] of lastWordMap) {
+      if (key === lastSyllable || lastWord.endsWith(key) || key.endsWith(lastSyllable)) {
+        groups.push(idx);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      lastWordMap.set(lastSyllable, [idx]);
+    }
+  });
+
+  let groupId = 0;
+  for (const [, indices] of lastWordMap) {
+    if (indices.length >= 2) {
+      for (const idx of indices) {
+        rhymeMap.set(idx, `rhyme-${groupId % 5}`);
+      }
+      groupId++;
+    }
+  }
+  return rhymeMap;
+}
+
+// ── Export Functions ──
+function downloadLyrics(content: string, filename: string) {
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function copyToClipboard(text: string) {
+  navigator.clipboard.writeText(text).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+}
+
+// ── History Management ──
+const LYRICS_HISTORY_KEY = 'lyrics_history';
+interface LyricsHistoryItem {
+  id: string;
+  title: string;
+  genre: string;
+  tone: string;
+  lyrics: string;
+  date: string;
+}
+function loadLyricsHistory(): LyricsHistoryItem[] {
+  try { return JSON.parse(localStorage.getItem(LYRICS_HISTORY_KEY) || '[]'); } catch { return []; }
+}
+function saveLyricsHistory(items: LyricsHistoryItem[]) {
+  localStorage.setItem(LYRICS_HISTORY_KEY, JSON.stringify(items));
+}
+function addLyricsToHistory(lyrics: string, genre: string, tone: string) {
+  const titleMatch = lyrics.match(/# 🎵 Song: "([^"]+)"/);
+  const title = titleMatch ? titleMatch[1] : 'Bài hát không tên';
+  const items = loadLyricsHistory();
+  items.unshift({
+    id: Date.now().toString() + '-' + crypto.randomUUID().slice(0, 8),
+    title,
+    genre,
+    tone,
+    lyrics,
+    date: new Date().toLocaleDateString('vi-VN'),
+  });
+  if (items.length > 50) items.length = 50;
+  saveLyricsHistory(items);
 }
 
 // ── Quick Reply Buttons Parser ──
@@ -265,7 +459,23 @@ function parseQuickReplies(text: string): string[] {
 export default function ChatArea({ session, onSendMessage, isTyping, isStreaming, typingMode = 'general' }: ChatAreaProps) {
   const [input, setInput] = useState('');
   const [progress, setProgress] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const [lyricsHistory, setLyricsHistory] = useState<LyricsHistoryItem[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLyricsHistory(loadLyricsHistory());
+  }, []);
+  const refreshHistory = useCallback(() => {
+    setLyricsHistory(loadLyricsHistory());
+  }, []);
+
+  const clearHistory = () => {
+    saveLyricsHistory([]);
+    setLyricsHistory([]);
+  };
+
+  const [previewItem, setPreviewItem] = useState<LyricsHistoryItem | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -372,6 +582,77 @@ export default function ChatArea({ session, onSendMessage, isTyping, isStreaming
         </div>
       )}
 
+      {/* ── Preview bài hát từ lịch sử ── */}
+      {previewItem && (
+        <div onClick={() => setPreviewItem(null)} style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 200,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+        }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: '#1e1b4b', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)',
+            padding: '20px', maxWidth: '600px', width: '100%', maxHeight: '80vh', overflowY: 'auto'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div>
+                <span style={{ color: '#a5b4fc', fontWeight: 600, fontSize: '16px' }}>{previewItem.title}</span>
+                <div style={{ color: '#94a3b8', fontSize: '12px', marginTop: '2px' }}>
+                  {previewItem.genre} · {previewItem.tone} · {previewItem.date}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button onClick={() => { copyToClipboard(previewItem.lyrics); }} title="Copy" style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '4px', color: '#c4b5fd', padding: '6px 10px', cursor: 'pointer' }}><Copy size={12} /></button>
+                <button onClick={() => downloadLyrics(previewItem.lyrics, `${previewItem.title.replace(/[\\/:*?"<>|]/g, '_')}.md`)} title="Tải xuống" style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '4px', color: '#c4b5fd', padding: '6px 10px', cursor: 'pointer' }}><Download size={12} /></button>
+                <button onClick={() => setPreviewItem(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '18px' }}>✕</button>
+              </div>
+            </div>
+            <div style={{ fontFamily: 'monospace', fontSize: '13px', lineHeight: '1.6', color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>
+              {previewItem.lyrics}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Lịch sử bài hát ── */}
+      {showHistory && (
+        <div style={{
+          position: 'fixed', right: 0, top: 0, bottom: 0, width: '280px',
+          background: '#1e1b4b', borderLeft: '1px solid rgba(255,255,255,0.1)',
+          zIndex: 100, padding: '12px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <span style={{ color: '#a5b4fc', fontWeight: 600, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <History size={14} /> Lịch sử bài hát
+            </span>
+            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>✕</button>
+          </div>
+          {lyricsHistory.length === 0 ? (
+            <div style={{ color: '#64748b', fontSize: '12px', textAlign: 'center', padding: '20px' }}>Chưa có bài hát nào</div>
+          ) : (
+            <>
+              <button onClick={clearHistory} style={{
+                background: 'rgba(239,68,68,0.15)', border: 'none', borderRadius: '6px',
+                color: '#fca5a5', padding: '6px 10px', cursor: 'pointer', fontSize: '11px',
+                display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px'
+              }}>
+                <Trash2 size={11} /> Xóa tất cả
+              </button>
+              {lyricsHistory.map((item) => (
+                <button key={item.id} onClick={() => { setPreviewItem(item); setShowHistory(false); }} style={{
+                  background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)',
+                  borderRadius: '8px', padding: '8px 10px', cursor: 'pointer', textAlign: 'left',
+                  display: 'flex', flexDirection: 'column', gap: '2px'
+                }}>
+                  <span style={{ color: '#e2e8f0', fontWeight: 500, fontSize: '12px' }}>{item.title}</span>
+                  <span style={{ color: '#94a3b8', fontSize: '10px' }}>
+                    {item.genre} · {item.tone} · {item.date}
+                  </span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── Quick Reply Chips ── */}
       {quickReplies.length > 0 && (
         <div className={styles.quickRepliesBar}>
@@ -392,6 +673,16 @@ export default function ChatArea({ session, onSendMessage, isTyping, isStreaming
       {/* ── Input ── */}
       <div className={styles.inputContainer}>
         <form onSubmit={handleSubmit} className={styles.inputWrapper}>
+          {lyricsHistory.length > 0 && (
+            <button type="button" onClick={() => { refreshHistory(); setShowHistory(v => !v); }}
+              title="Lịch sử bài hát"
+              style={{
+                background: 'none', border: 'none', color: showHistory ? '#a78bfa' : '#64748b',
+                cursor: 'pointer', padding: '4px', marginRight: '2px', display: 'flex', alignItems: 'center'
+              }}>
+              <BookOpen size={16} />
+            </button>
+          )}
           <textarea
             className={styles.textarea}
             value={input}

@@ -22,7 +22,7 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+const BACKEND_URL = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
 
 function groupChatsByDate(chats: ChatSession[]) {
   const now = Date.now();

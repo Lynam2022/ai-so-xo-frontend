@@ -6,16 +6,73 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Dự Đoán Xổ Số — Project Context
 
-## Game Types (7)
-| Game | Draw Schedule | Digits | Range | Output Dim | pad_len |
-|------|--------------|--------|-------|-----------|---------|
-| Max3D | Tue/Thu/Sat (2,4,6) | 3 x 3-digit | 000-999 | 1000 | 2 |
-| Max3DPro | Wed/Fri/Sun (3,5,7) | 3 x 3-digit | 000-999 | 1000 | 2 |
-| Lotto535 | Tue/Thu/Sat (1,3,5) | 5 x 2-digit | 01-35 | 35 | 2 |
-| Mega645 | Mon/Wed/Fri (0,2,4) | 6 x 2-digit | 01-45 | 45 | 2 |
-| Power655 | Mon/Wed/Fri (0,2,4) | 6 x 2-digit | 01-55 | 55 | 2 |
-| Keno | Daily (0-6) | n/a | n/a | n/a | 2 |
-| Bingo18 | Daily (0-6), every 2min | 3 x 0-6 | 0-6 per digit | 343 | 1 |
+## ⚠️ QUY TẮC VÀNG: GAME ISOLATION ⚠️
+
+**KHI SỬA CODE CHO MỘT GAME, TUYỆT ĐỐI CHỈ SỬA CODE RIÊNG CỦA GAME ĐÓ.**
+- Không sửa hàm/class dùng chung giữa nhiều game (ví dụ: `predict()`, model training, scraper base, `advanced_models.py`)
+- Nếu cần thay đổi hành vi cho một game cụ thể, thêm `if game_prefix == "..."` trong code chung, không sửa code chung cho tất cả game
+- Mỗi game có: số lượng số/kỳ riêng, range số riêng, bonus range riêng, lịch quay riêng
+- Kiểm tra `game_prefix` (`lotto535`, `mega645`, `power655`, `max3d`, `max3dpro`, `keno`, `bingo18`) TRƯỚC KHI thay đổi bất kỳ logic nào
+- File CSV mỗi game là riêng biệt (`lotto535.csv`, `mega645.csv`, `power655.csv`, ...)
+
+## Game Types (7) — Thông Số Chi Tiết
+
+| Game | Số/Kỳ | Range | Bonus Range | Lịch Quay | Cột CSV | pad_len | output_dim | Ghi Chú |
+|------|-------|-------|-------------|-----------|---------|---------|------------|---------|
+| **Lotto535** | 5 số | 01-35 | **01-12** | T2-T7 (2 kỳ/ngày) | Số 1..5, Số đặc biệt | 2 | 35 | Lồng cầu khí nén vật lý |
+| **Mega645** | 6 số | 01-45 | không có | T2-T7 (1 kỳ/ngày) | Số 1..6 | 2 | 45 | |
+| **Power655** | 6 số | 01-55 | 01-55 (jackpot) | T2-T7 (1 kỳ/ngày) | Số 1..6 | 2 | 55 | Có bonus (jackpot) |
+| **Max3D** | 3 số | 000-999 | không có | T3/T5/T7 | Số 1, Số 2, Số 3 | 3 | 1000 | |
+| **Max3DPro** | 3 số | 000-999 | không có | T4/T6/CN | Số 1, Số 2, Số 3 | 3 | 1000 | |
+| **Keno** | 20 số | 01-80 | không có | Hàng ngày | Số 1..20 | 2 | 80 | |
+| **Bingo18** | 3 số | 0-6/số | không có | Hàng ngày (2ph/kỳ) | d1, d2, d3 | 1 | 343 | base-7 encode |
+
+### Lưu ý Đặc Biệt Từng Game:
+
+**Lotto535:**
+- Số đặc biệt (bonus) CHỈ từ **01 đến 12** — không bao giờ dự đoán >12
+- Mỗi ngày quay **2 kỳ** (Kỳ 1 & Kỳ 2) — phân tích riêng từng kỳ
+- `predict_lotto_special_number()` — 9-model ensemble bonus predictor
+- File: `lotto535_analyzer.py`, code bonus trong `main.py`
+
+**Mega645:**
+- KHÔNG có bonus/số đặc biệt — 6 số chính
+- Quay 1 kỳ/ngày vào T2/T4/T6
+
+**Power655:**
+- Có bonus (jackpot số thứ 7) — range 01-55 (khác lotto535 bonus 01-12)
+- Quay 1 kỳ/ngày vào T2/T4/T6
+
+**Bingo18:**
+- 3 mặt xúc xắc 1-6 (code dùng 0-6 cho tương thích)
+- Encode: `d1*49 + d2*7 + d3` → 0..342
+- PRNG chuẩn GLI — không phải lồng cầu vật lý
+
+## Dữ Liệu Hiện Tại (12/06/2026)
+- **lotto535.csv**: 695 dòng (kỳ #1-#695), mới nhất #695: 19-21-23-27-31 | ĐB:06
+- **mega645.csv**: 1521 dòng (#1-#1521), mới nhất #1521: 03-09-17-22-27-32
+- **power655.csv**: 1357 dòng (#1-#1357), mới nhất #1357: 01-08-17-24-40-48
+- **bingo18.csv**: ~24,654 dòng (~14.6% tổng số kỳ)
+- **max3d.csv, max3dpro.csv, keno.csv**: có dữ liệu lịch sử
+
+## Đường Dẫn File & Code Boundaries
+
+| Thành phần | File/Module | Thuộc Game |
+|------------|-------------|------------|
+| Data CSV | `D:\AI SO XO\{game}.csv` | Riêng từng game |
+| Backend chính | `backend/main.py` | Chung (dùng `game_prefix` để phân biệt) |
+| Scraper | `backend/scraper.py` | Chung |
+| Advanced models | `backend/advanced_models.py` | Chung |
+| Lotto535 analyzer | `backend/lotto535_analyzer.py` | **Chỉ lotto535** |
+| Bingo18 live update | `main.py`: `bingo18_live_update_loop()` | **Chỉ bingo18** |
+| Special number models | `main.py`: lines 586-595 | **Chỉ lotto535** |
+| Pattern analyzer | `main.py`: `PatternAnalyzer` class | Chung (tham số `game_prefix`) |
+| Self-Tuning Engine | `main.py`: `SelfTuningEngine` class | Chung (tham số `game_prefix`) |
+| Frontend route | `ai-chat-app/src/app/api/chat/route.ts` | Chung |
+| Frontend page | `ai-chat-app/src/app/page.tsx` | Chung |
+| LYRICS rules | `backend/LYRICS_CORE_RULES.md` | Lyrics (không liên quan game) |
+
+**Nguyên tắc:** Khi cần thay đổi logic riêng cho một game, tìm `game_prefix == "tên_game"` trong code chung, hoặc tạo file/hàm riêng. KHÔNG BAO GIỜ sửa code chung mà thiếu kiểm tra game_prefix.
 
 ## Lotto 5/35 — Lồng Cầu Khí Nén Vật Lý, 2 Kỳ/Ngày
 - Quay số trực tiếp bằng lồng cầu khí nén vật lý, mỗi ngày quay **2 kỳ** (Kỳ 1 & Kỳ 2)
@@ -82,13 +139,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Key Ports
 - Frontend dev: port 3000
-- Backend: ports 8081-8097 (port 8000 held by ghost PID 14916)
-- Currently running: port 8097
+- Backend: port 8098
 
 ## Startup Caveats
 - Total startup ~90s (all 7 games with cache hits)
 - Cache metadata in `cache_metadata.json` must match actual CSV stats or models retrain on every restart
-- Bingo18 CSV: 24,654 rows, 585KB at `D:\AI SO XO\bingo18.csv`
 
 ## Vấn đề còn tồn tại
 
@@ -115,7 +170,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Trong `predict_top_numbers()`: nếu `len(p) != n_cls` → model bị **silently dropped** khỏi ensemble
 
 ### 6. Dữ liệu Bingo18 không đầy đủ
-- 24,654 dòng cho 169,185 kỳ quay (chỉ ~14.6%)
+- ~24,654 dòng cho ~169,185 kỳ quay (chỉ ~14.6%)
 - 19 kết quả cho ngày 28/05/2026 (thực tế ~465 kỳ/ngày)
 
 ## Key Fixes Applied (28/05/2026)

@@ -3,12 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 export const runtime = 'edge';
 
 
-const BACKEND_URL = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+const BACKEND_URL = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
 
 export async function POST(req: NextRequest) {
   try {
     const customBackendUrl = req.headers.get('X-Backend-Url');
-    const backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000';
+    let backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
+    if (backendUrl.includes('hoai313') || backendUrl.includes('hf.space')) backendUrl = 'http://127.0.0.1:8098';
     const body = await req.json();
 
     const res = await fetch(`${backendUrl}/generate-lyrics`, {
