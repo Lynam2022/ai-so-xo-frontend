@@ -529,10 +529,10 @@ export async function POST(req: NextRequest) {
       const voice = hasVoiceKeyword ? parsed.voice : 'nữ'; // Mặc định: nữ
       const prompt = lastMsg;
 
-      // ── Kiểm tra backend có online không (timeout ngắn 4s) ──
+      // ── Kiểm tra backend có online không (timeout 10s để chờ khởi động) ──
       let backendOnline = false;
       try {
-        const healthRes = await fetch(`${backendUrl}/`, { signal: AbortSignal.timeout(4000) });
+        const healthRes = await fetch(`${backendUrl}/`, { signal: AbortSignal.timeout(10000) });
         backendOnline = healthRes.ok;
       } catch {
         backendOnline = false;
@@ -540,7 +540,7 @@ export async function POST(req: NextRequest) {
 
       if (!backendOnline) {
         return NextResponse.json({
-          reply: `❌ **Backend chưa khởi động.**\n\nKhông thể kết nối đến \`${backendUrl}\`.\n\n**Cách khắc phục:**\n1. Mở thư mục \`D:\\AI SO XO\\backend\`\n2. Chạy lệnh: \`python -m uvicorn main:app --port 8098\`\n3. Đợi 60-120 giây để model load xong\n4. Thử lại`
+          reply: `⏳ **Backend đang khởi động...**\n\nHệ thống AI đang tải (thường mất 60-120 giây khi mới khởi động lần đầu).\n\n**Vui lòng đợi 1-2 phút rồi thử lại.** Nếu vẫn lỗi sau 3 phút, hãy liên hệ quản trị viên.\n\n> 📌 Backend URL: \`${backendUrl}\``
         });
       }
 
@@ -730,23 +730,11 @@ ${msg}
       // === Kiểm tra backend online trước khi fetch (predict/stats/results/filter/deep_query) ===
       if (!['none', 'update'].includes(intent.type)) {
         try {
-          const hc = await fetch(`${backendUrl}/`, { signal: AbortSignal.timeout(4000) });
+          const hc = await fetch(`${backendUrl}/`, { signal: AbortSignal.timeout(10000) });
           if (!hc.ok) throw new Error('not ok');
         } catch {
           return NextResponse.json({
-            reply: `❌ **Backend chưa khởi động.**
-
-Không thể kết nối đến \`${backendUrl}\`.
-
-**Cách khắc phục:**
-1. Mở thư mục \`D:\\AI SO XO\\backend\`
-2. Chạy lệnh: \`python -m uvicorn main:app --host 0.0.0.0 --port 8098\`
-3. Đợi 60-120 giây để model load xong
-4. Quay lại chat và gửi lại tin nhắn
-
-📌 *Sau khi có backend, chức năng phân tích dự đoán, thống kê, kết quả sẽ hoạt động.*
-
-*Vui lòng cập nhật \`X-Backend-Url\` trong Cài đặt nếu backend chạy port khác.*`
+            reply: `⏳ **Hệ thống AI đang khởi động...**\n\nKhông thể kết nối đến backend tại \`${backendUrl}\` (timeout 10s).\n\nHệ thống thường mất **60-120 giây** để tải các model AI khi khởi động lần đầu.\n\n**Vui lòng đợi 1-2 phút rồi thử lại.** Trong lúc chờ, bạn có thể hỏi các câu hỏi chung về xổ số (không cần dữ liệu backend).`
           });
         }
       }
