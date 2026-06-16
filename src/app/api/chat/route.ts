@@ -446,12 +446,9 @@ export async function POST(req: NextRequest) {
   try {
     const { messages, game_type, intent: bodyIntent } = await req.json();
     const headerBackendUrl = req.headers.get('X-Backend-Url');
-    let backendUrl = headerBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
-    
-    // Fallback: nếu header chỉ đến HF Space hoặc URL cũ → dùng localhost
-    if (backendUrl.includes('hoai313') || backendUrl.includes('hf.space')) {
-      backendUrl = 'http://127.0.0.1:8098';
-    }
+    // Mặc định dùng PYTHON_BACKEND_URL (HF Space), fallback về localhost nếu không có
+    const defaultBackendUrl = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
+    let backendUrl = headerBackendUrl || defaultBackendUrl;
     
     const lastMsg = messages[messages.length - 1]?.content || '';
 
@@ -1813,13 +1810,11 @@ Không thể kết nối đến \`${backendUrl}\`.
     }
 
     const isLocal = backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1');
-    const isHuggingFace = backendUrl.includes('huggingface') || process.env.HF_SPACE || process.env.SPACE_ID || false;
     const systemDataSection = dataContext ? `\n\n---\n${formatDataContextToMarkdown(dataContext)}` : "";
+    const debugInfo = lastGeminiError ? `\n\n⚠️ *Chi tiết lỗi hệ thống:* \`${lastGeminiError}\`` : "";
     const errorMessage = isLocal
-      ? `💻 **Local Backend**\n\nHệ thống đang chạy ở chế độ local. AI chat (Gemini/Ollama) chưa được kết nối.\n\nCác tính năng dự đoán xổ số vẫn hoạt động bình thường qua backend.\n${systemDataSection}`
-      : isHuggingFace
-        ? `🚀 **Hugging Face Space**\n\nDịch vụ AI chat chưa được cấu hình cho Space này.\n\nVui lòng thiết lập \`GEMINI_API_KEY\` trong Settings → Secrets của Space.\n${systemDataSection}`
-        : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra cấu hình khóa API Gemini (GEMINI_API_KEY).\n${systemDataSection}`;
+      ? `💻 **Local Backend**\n\nHệ thống đang chạy ở chế độ local. AI chat (Gemini/Ollama) chưa được kết nối.\n\nCác tính năng dự đoán xổ số vẫn hoạt động bình thường qua backend.${debugInfo}\n${systemDataSection}`
+      : `🤖 **AI hiện không khả dụng.**\n\nKhông thể kết nối dịch vụ Gemini API.\n\nVui lòng kiểm tra biến môi trường \`GEMINI_API_KEY\` trong cài đặt Cloudflare Pages.${debugInfo}\n${systemDataSection}`;
 
     return NextResponse.json({
       reply: errorMessage
