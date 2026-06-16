@@ -1584,7 +1584,28 @@ Không thể kết nối đến \`${backendUrl}\`.
     async function tryGemini(): Promise<Response | null> {
       const geminiApiKey = process.env.GEMINI_API_KEY;
       if (!geminiApiKey) {
-        lastGeminiError = "Không tìm thấy biến môi trường GEMINI_API_KEY (chưa được cấu hình hoặc chưa deploy thành công).";
+        // Fallback: Sử dụng backend proxy (Hugging Face)
+        try {
+          const proxyRes = await fetch(`${backendUrl.replace(/\/+$/, '')}/llm-chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_prompt: systemPrompt,
+              messages: messages.map((m: any) => ({ role: m.role, content: m.content })),
+              provider: 'gemini'
+            }),
+            signal: AbortSignal.timeout(60000)
+          });
+          if (proxyRes.ok) {
+            return new Response(proxyRes.body, {
+              headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Transfer-Encoding': 'chunked' }
+            });
+          }
+          const errText = await proxyRes.text().catch(() => '');
+          lastGeminiError = `Backend proxy returned status ${proxyRes.status}: ${errText}`;
+        } catch (err: any) {
+          lastGeminiError = `Không tìm thấy GEMINI_API_KEY trên Cloudflare Pages và không thể gọi Backend proxy: ${err.message || err}`;
+        }
         return null;
       }
       try {
@@ -1644,8 +1665,9 @@ Không thể kết nối đến \`${backendUrl}\`.
         if (activeOllamaApiKey) {
           ollamaHeaders['Authorization'] = `Bearer ${activeOllamaApiKey}`;
         }
-        const res = await fetch(activeOllamaUrl, {
 
+        // Gọi local Ollama trước
+        const res = await fetch(activeOllamaUrl, {
           method: 'POST',
           headers: ollamaHeaders,
           body: JSON.stringify({
@@ -1655,46 +1677,65 @@ Không thể kết nối đến \`${backendUrl}\`.
             keep_alive: '5m',
             options: { temperature: 0.3, top_p: 0.9, num_ctx: 8192 },
           }),
-          signal: AbortSignal.timeout(120000),
+          signal: AbortSignal.timeout(10000),
         });
 
-        if (!res.ok) return null;
-
-        return new Response(new ReadableStream({
-          async start(controller) {
-            const reader = res.body?.getReader();
-            const decoder = new TextDecoder();
-            if (!reader) { controller.close(); return; }
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                const chunk = decoder.decode(value, { stream: true });
-                const lines = chunk.split('\n').filter(line => line.trim() !== '');
-                for (const line of lines) {
-                  try {
-                    const parsed = JSON.parse(line);
-                    if (parsed.error) {
-                      controller.enqueue(new TextEncoder().encode(`\n\n❌ Ollama error: ${parsed.error}`));
-                      return;
-                    }
-                    if (parsed.message?.content) {
-                      controller.enqueue(new TextEncoder().encode(parsed.message.content));
-                    }
-                  } catch {}
+        if (res.ok) {
+          return new Response(new ReadableStream({
+            async start(controller) {
+              const reader = res.body?.getReader();
+              const decoder = new TextDecoder();
+              if (!reader) { controller.close(); return; }
+              try {
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  const chunk = decoder.decode(value, { stream: true });
+                  const lines = chunk.split('\n').filter(line => line.trim() !== '');
+                  for (const line of lines) {
+                    try {
+                      const parsed = JSON.parse(line);
+                      if (parsed.error) {
+                        controller.enqueue(new TextEncoder().encode(`\n\n❌ Ollama error: ${parsed.error}`));
+                        return;
+                      }
+                      if (parsed.message?.content) {
+                        controller.enqueue(new TextEncoder().encode(parsed.message.content));
+                      }
+                    } catch {}
+                  }
                 }
+              } finally {
+                reader.releaseLock();
+                controller.close();
               }
-            } finally {
-              reader.releaseLock();
-              controller.close();
             }
-          }
-        }), {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Transfer-Encoding': 'chunked' }
+          }), {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Transfer-Encoding': 'chunked' }
+          });
+        }
+      } catch {}
+
+      // Fallback: Gọi /llm-chat của backend với provider = ollama
+      try {
+        const proxyRes = await fetch(`${backendUrl.replace(/\/+$/, '')}/llm-chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_prompt: systemPrompt,
+            messages: messages.map((m: any) => ({ role: m.role, content: m.content })),
+            provider: 'ollama'
+          }),
+          signal: AbortSignal.timeout(60000)
         });
-      } catch {
-        return null;
-      }
+        if (proxyRes.ok) {
+          return new Response(proxyRes.body, {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Transfer-Encoding': 'chunked' }
+          });
+        }
+      } catch {}
+
+      return null;
     }
 
     // 4. LẤY CẤU HÌNH LLM PROVIDER (cached 60s)

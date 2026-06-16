@@ -5,8 +5,7 @@ export const runtime = 'edge';
 export async function POST(req: NextRequest) {
   try {
     const customBackendUrl = req.headers.get('X-Backend-Url');
-    let backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
-    if (backendUrl.includes('hoai313') || backendUrl.includes('hf.space')) backendUrl = 'http://127.0.0.1:8098';
+    const backendUrl = customBackendUrl || process.env.PYTHON_BACKEND_URL || 'https://hoai313-ai-so-xo.hf.space';
 
     const { path, method, body } = await req.json();
 
