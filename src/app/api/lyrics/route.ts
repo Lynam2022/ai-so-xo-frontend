@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-export const runtime = 'edge';
 
 
 const BACKEND_URL = process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8098';
